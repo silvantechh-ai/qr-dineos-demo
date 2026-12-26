@@ -1,0 +1,14 @@
+<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><link rel=stylesheet href='/static/glass.css'><title>Reports</title><style>body{display:block}.wrap{max-width:1000px;margin:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.box{background:rgba(255,255,255,.13);border-radius:18px;padding:16px}button{width:auto}</style></head>
+<body><div class=wrap><h1>📊 Reports</h1><p><a style=color:#fff href=/admin>Admin</a> | <a style=color:#fff href=/admin/billing>Billing</a> | <a style=color:#fff href=/admin/feedback>Feedback</a> | <a style=color:#fff href=/admin/qr-print>QR Print Sheet</a></p>
+<select id=days onchange=load() style="padding:12px;border-radius:12px"><option value=1>Today / 1 Day</option><option value=7 selected>7 Days</option><option value=30>30 Days</option></select>
+<div class=grid id=stats style=margin-top:14px></div><h2>Top Items</h2><div id=top></div>
+<h2>Coupons</h2><form id=coupon><input name=code placeholder="Code e.g. FIRST10" required><input name=percent type=number placeholder="Percent" required><input name=min_amount type=number placeholder="Min amount"><button>Create Coupon</button></form><div id=coupons></div>
+<h2>Audit Logs (Staff Activity)</h2><div id=logs></div></div><script>
+async function load(){let d=await (await fetch('/api/admin/reports/sales?days='+days.value)).json();
+stats.innerHTML=[['Total Sales','₹'+d.total_sales],['COD/Counter','₹'+d.cod_sales],['Online','₹'+d.online_sales],['Paid Orders',d.paid_orders],['Cancelled',d.cancelled_orders]].map(x=>`<div class=box><h2>${x[1]}</h2>${x[0]}</div>`).join('');
+top.innerHTML=d.top_items.map(x=>`<p>${x.name} - ${x.qty} sold - ₹${x.revenue}</p>`).join('')||'No sales yet';
+let c=await (await fetch('/api/admin/coupons')).json();coupons.innerHTML=c.map(x=>`<p><b>${x.code}</b> ${x.percent}% off, min ₹${x.min_amount} <button onclick="delCoupon('${x.code}')">Delete</button></p>`).join('');
+let l=await (await fetch('/api/admin/audit-logs')).json();logs.innerHTML=l.slice(0,50).map(x=>`<p>${x.at} | <b>${x.user||''}</b> ${x.action} ${x.detail||''}</p>`).join('');}
+coupon.onsubmit=async e=>{e.preventDefault();await fetch('/api/admin/coupons',{method:'POST',body:new FormData(e.target)});e.target.reset();load();};
+async function delCoupon(code){await fetch('/api/admin/coupons/'+code,{method:'DELETE'});load();}
+load();</script></body></html>

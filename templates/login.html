@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><title>{{title}}</title><link rel=stylesheet href='/static/glass.css'></head>
+<body><main class=card><h1>{{title}}</h1><p>QR DineOS Secure Login</p>
+{% if google %}<a class=btn href='/api/auth/google'>Continue with Google</a><div class=or>OR</div>{% endif %}
+<form id=f><input name=username placeholder=Username required><input name=password type=password placeholder=Password required><input name=totp_code inputmode=numeric maxlength=6 placeholder='2FA Code (6 digit)' required><input type=hidden name=expected_role value='{{role}}'><button>Login Securely</button></form>
+<form id=g style='display:none'><input name=totp_code inputmode=numeric maxlength=6 placeholder='Enter 2FA after Google' required><button>Verify 2FA</button></form>
+<p id=msg></p></main><script>
+const pending=new URLSearchParams(location.search).get('google_pending');
+if(pending){document.getElementById('f').style.display='none';document.getElementById('g').style.display='block';}
+async function submit(id,url,extra={}){document.getElementById(id).onsubmit=async e=>{e.preventDefault();let fd=new FormData(e.target);Object.entries(extra).forEach(([k,v])=>fd.append(k,v));let r=await fetch(url,{method:'POST',body:fd});let d=await r.json();if(r.ok)location.href=d.redirect;else document.getElementById('msg').textContent=d.detail||'Login failed';}}
+submit('f','/api/auth/login'); if(pending)submit('g','/api/auth/google/2fa',{pending});
+</script></body></html>

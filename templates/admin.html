@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><link rel=stylesheet href='/static/glass.css'><title>Admin</title><style>.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.box{background:rgba(255,255,255,.12);padding:16px;border-radius:18px}section{margin-top:24px}li{margin:8px 0}button{width:auto;padding:9px 14px}select{width:100%;padding:13px;border-radius:14px;margin:8px 0}</style></head>
+<body><main class="card wide" style="width:min(1050px,100%)"><h1>Admin Dashboard</h1><p>{{user.username}} | <button onclick="logout()">Logout</button></p>
+<div class=grid id=stats></div>
+<section><h2>Categories</h2><form id=cat><input name=name placeholder="Category name" required><button>Add Category</button></form><ul id=cats></ul></section>
+<section><h2>Menu Item</h2><form id=menu enctype=multipart/form-data><input name=name placeholder="Item name" required><input name=price type=number step=0.01 placeholder=Price required><select name=category_id id=catSelect></select><input name=description placeholder=Description><label><input type=checkbox name=is_veg checked style=width:auto> Veg</label><input type=file name=image accept=".jpg,.jpeg,.png,.webp"><button>Add Item</button></form><ul id=items></ul></section>
+<section><h2>Tables & QR</h2><form id=tables><input name=count type=number placeholder="How many tables? e.g. 20" required><button>Generate Tables</button></form><div class=grid id=tableGrid></div></section>
+<section><h2>Staff</h2><form id=staff><input name=username placeholder=Username required><input name=email type=email placeholder=Email required><input name=password type=password placeholder="Temporary password" required><select name=role><option>kitchen</option><option>cashier</option><option>waiter</option><option>admin</option></select><button>Create Staff + 2FA</button></form><p id=staffMsg></p><ul id=staffList></ul></section>
+</main><script>
+async function api(url,opt={}){let r=await fetch(url,opt);if(r.status==401)location.href='/admin/login';return r.json()}
+async function load(){let d=await api('/api/admin/dashboard');stats.innerHTML=Object.entries(d).map(([k,v])=>`<div class=box><h2>${v}</h2>${k.replaceAll('_',' ')}</div>`).join('');
+let c=await api('/api/admin/categories');cats.innerHTML=c.map(x=>`<li>${x.name} <button onclick="del('/api/admin/categories/${x._id}')">Delete</button></li>`).join('');catSelect.innerHTML=c.map(x=>`<option value=${x._id}>${x.name}</option>`).join('');
+let m=await api('/api/admin/menu');items.innerHTML=m.map(x=>`<li>${x.is_veg?'🟢':'🔴'} ${x.name} - ₹${x.price} ${x.is_available?'Available':'Sold Out'} <button onclick="toggleItem('${x._id}',${!x.is_available})">${x.is_available?'Sold Out':'Available'}</button> <button onclick="del('/api/admin/menu/${x._id}')">Delete</button></li>`).join('');
+let t=await api('/api/admin/tables');tableGrid.innerHTML=t.map(x=>`<div class=box><h2>Table ${x.table_no}</h2>${x.status}<br><a style=color:#fff href="/api/admin/tables/${x._id}/qr.png">Download QR</a><br><button onclick="regen('${x._id}')">Regenerate QR</button></div>`).join('');
+let s=await api('/api/admin/staff');staffList.innerHTML=s.map(x=>`<li>${x.username} (${x.role}) ${x.is_active?'Active':'Disabled'}</li>`).join('');}
+async function post(id,url){document.getElementById(id).onsubmit=async e=>{e.preventDefault();let d=await api(url,{method:'POST',body:new FormData(e.target)});if(id=='staff')staffMsg.textContent='2FA Secret (show once): '+(d.totp_secret||d.detail);e.target.reset();load();}}
+post('cat','/api/admin/categories');post('menu','/api/admin/menu');post('tables','/api/admin/tables/generate');post('staff','/api/admin/staff');
+async function del(url){await api(url,{method:'DELETE'});load()}
+async function toggleItem(id,v){let f=new FormData();f.append('is_available',v);await api(`/api/admin/menu/${id}/availability`,{method:'PATCH',body:f});load()}
+async function regen(id){await api(`/api/admin/tables/${id}/regenerate-qr`,{method:'POST'});alert('QR regenerated. Old QR will not work.');load()}
+async function logout(){await fetch('/api/auth/logout',{method:'POST'});location.href='/admin/login'}
+load();
+</script></body></html>

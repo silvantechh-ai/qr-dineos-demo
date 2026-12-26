@@ -1,0 +1,5 @@
+<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><link rel=stylesheet href='/static/glass.css'><title>Feedback</title><style>body{display:block}.wrap{max-width:900px;margin:auto}.f{background:rgba(255,255,255,.13);border-radius:18px;padding:16px;margin:12px 0}button{width:auto}</style></head>
+<body><div class=wrap><h1>⭐ WhatsApp Feedback</h1><p><a style=color:#fff href=/admin>← Admin</a> <button onclick=emailReport()>Email Daily Report (Resend)</button></p><h2 id=avg></h2><div id=list></div></div><script>
+async function load(){let d=await (await fetch('/api/admin/feedback')).json();avg.textContent=`Average ${d.average_rating}/5 (${d.total} reviews)`;list.innerHTML=d.feedback.map(x=>`<div class=f><b>${'⭐'.repeat(x.rating)} ${x.rating}/5</b> Table ${x.table_no||'-'} ${x.order_no||''}<br>${x.mobile}<br>${x.comment||''}<br><small>${x.created_at}</small></div>`).join('')||'No feedback yet';}
+async function emailReport(){let r=await fetch('/api/admin/reports/email-daily',{method:'POST'});alert(JSON.stringify(await r.json()));}
+load();</script></body></html>

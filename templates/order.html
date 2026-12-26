@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><link rel=stylesheet href='/static/glass.css'><title>Order Tracking</title></head>
+<body><main class=card><h1 id=no>Order {{order_no}}</h1><h2 id=table></h2><p id=status>Loading...</p><div id=items></div><h3 id=total></h3><p id=pay></p><button id=payBtn onclick=payOnline() style='display:none'>Pay Online Now</button><a class=btn href=/menu>Order More</a><script src='https://checkout.razorpay.com/v1/checkout.js'></script></main>
+<script>
+let token=new URLSearchParams(location.search).get('token');
+async function load(){let r=await fetch(`/api/customer/orders/{{order_no}}?token=${token}`);let d=await r.json();if(!r.ok){status.textContent='Order not found';return}
+table.textContent='Table '+d.table_no;status.textContent='Status: '+d.order_status.toUpperCase();
+items.innerHTML=d.items.map(x=>`${x.name} x ${x.qty} - ₹${x.line_total}`).join('<br>');
+total.textContent='Total ₹'+d.grand_total;pay.textContent='Payment: '+d.payment_method.toUpperCase()+' / '+d.payment_status.toUpperCase();}
+async function payOnline(){let r=await fetch(`/api/customer/payment/{{order_no}}/create?token=${token}`,{method:'POST'});let d=await r.json();if(!r.ok){alert(d.detail);return}new Razorpay({key:d.key_id,amount:d.amount,currency:'INR',order_id:d.razorpay_order_id,name:'QR DineOS Demo',handler:async res=>{let f=new FormData();Object.entries(res).forEach(([k,v])=>f.append(k,v));await fetch('/api/customer/payment/verify',{method:'POST',body:f});load();}}).open();}
+setInterval(async()=>{let d=await (await fetch(`/api/customer/orders/{{order_no}}?token=${token}`)).json();payBtn.style.display=d.payment_status=='pending'?'block':'none';},3000);
+load();setInterval(load,5000);
+</script></body></html>

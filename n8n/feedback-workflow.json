@@ -1,0 +1,112 @@
+{
+  "name": "QR DineOS WhatsApp Feedback",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "restaurant-feedback",
+        "responseMode": "responseNode"
+      },
+      "name": "Webhook Bill Closed",
+      "type": "n8n-nodes-base.webhook",
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 10,
+        "unit": "minutes"
+      },
+      "name": "Wait 10 Minutes",
+      "type": "n8n-nodes-base.wait",
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.EVOLUTION_GO_URL}}/message/sendText/{{$env.EVOLUTION_INSTANCE}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{$env.EVOLUTION_GO_API_KEY}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "=91{{$json.body.mobile}}"
+            },
+            {
+              "name": "text",
+              "value": "={{$json.body.message}}"
+            }
+          ]
+        }
+      },
+      "name": "Evolution GO WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":true}"
+      },
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "position": [
+        900,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Bill Closed": {
+      "main": [
+        [
+          {
+            "node": "Wait 10 Minutes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 10 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Evolution GO WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evolution GO WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "notes": "Import in n8n. Set env EVOLUTION_GO_URL, EVOLUTION_GO_API_KEY, EVOLUTION_INSTANCE. For customer reply: Evolution GO webhook -> n8n -> POST FastAPI /api/webhook/n8n/feedback with header x-webhook-secret. Daily report: Cron 23:00 -> GET /api/reports/daily with same header -> Resend/WhatsApp to owner."
+}

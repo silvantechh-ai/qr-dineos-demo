@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><link rel=stylesheet href='/static/glass.css'><title>Menu</title><style>body{display:block}.wrap{max-width:760px;margin:auto}.item{display:flex;gap:14px;background:rgba(255,255,255,.12);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.2);padding:14px;border-radius:20px;margin:12px 0}.item img{width:84px;height:84px;object-fit:cover;border-radius:14px;background:#333}.qty button{width:36px;padding:8px}.bar{position:sticky;bottom:12px;background:rgba(0,0,0,.55);backdrop-filter:blur(18px);padding:16px;border-radius:20px}select{width:100%;padding:13px;border-radius:14px;margin:8px 0}.chip{width:auto;padding:8px 13px;background:rgba(255,255,255,.18)}</style></head>
+<body><div class=wrap><h1 id=tableTitle>Loading table...</h1><input id=search placeholder="Search food..." oninput=render()>
+<div id=cats></div><div id=items></div>
+<div class=bar><h3>Cart: <span id=cartTotal>₹0</span></h3><div id=cartList></div>
+<input id=cname placeholder="Your name"><input id=mobile inputmode=numeric maxlength=10 placeholder="Mobile number (WhatsApp)">
+<select id=pay><option value=cod>Pay at Table / Counter (COD)</option><option value=online>Pay Online (UPI/Card)</option></select>
+<input id=coupon placeholder="Coupon code (try FIRST10)"><input id=note placeholder="Note: less spicy, no onion..."><button onclick=placeOrder()>Place Order</button><p id=msg></p></div></div>
+<script>
+let MENU={categories:[],items:[]},cart={},activeCat='all';
+async function load(){let t=await fetch('/api/customer/table');if(!t.ok){document.body.innerHTML='<h2>Please scan QR on your table again.</h2>';return}
+let td=await t.json();tableTitle.textContent='Table '+td.table_no+' - Menu';
+MENU=await (await fetch('/api/customer/menu')).json();
+cats.innerHTML=`<button class=chip onclick="activeCat='all';render()">All</button>`+MENU.categories.map(c=>`<button class=chip onclick="activeCat='${c._id}';render()">${c.name}</button>`).join('');render();}
+function render(){let q=search.value.toLowerCase();items.innerHTML=MENU.items.filter(x=>(activeCat=='all'||x.category_id==activeCat)&&x.name.toLowerCase().includes(q)).map(x=>`<div class=item>${x.image_url?`<img src="${x.image_url}">`:''}<div style=flex:1><b>${x.is_veg?'🟢':'🔴'} ${x.name}</b><br>₹${x.price}<br><small>${x.description||''}</small></div><div class=qty><button onclick="chg('${x._id}',-1)">-</button> ${cart[x._id]?.qty||0} <button onclick="chg('${x._id}',1)">+</button></div></div>`).join('');renderCart();}
+function chg(id,d){let item=MENU.items.find(x=>x._id==id);cart[id]=cart[id]||{...item,qty:0};cart[id].qty+=d;if(cart[id].qty<=0)delete cart[id];render();}
+function renderCart(){let arr=Object.values(cart);cartList.innerHTML=arr.map(x=>`${x.name} x ${x.qty} = ₹${x.price*x.qty}`).join('<br>');cartTotal.textContent='₹'+arr.reduce((s,x)=>s+x.price*x.qty,0)+' + 5% GST';}
+async function placeOrder(){let payload={customer_name:cname.value,mobile:mobile.value,payment_method:pay.value,note:note.value,coupon_code:coupon.value,items:Object.values(cart).map(x=>({menu_item_id:x._id,qty:x.qty,note:''}))};
+let r=await fetch('/api/customer/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});let d=await r.json();
+if(r.ok)location.href=d.track_url;else msg.textContent=d.detail||'Order failed';}
+load();
+</script></body></html>

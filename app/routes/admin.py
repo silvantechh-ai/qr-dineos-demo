@@ -1,0 +1,108 @@
+
+from fastapi import APIRouter,Depends,HTTPException,UploadFile,File,Form,Request
+from fastapi.responses import StreamingResponse
+from bson import ObjectId
+from datetime import datetime,timezone
+import io,secrets,qrcode
+from ..database import db
+from ..deps import require_role
+from ..security import hash_password,new_totp_secret,totp_uri
+router=APIRouter(prefix='/api/admin',tags=['admin'],dependencies=[Depends(require_role('admin'))])
+def oid(x):
+    try: return ObjectId(x)
+    except: raise HTTPException(400,'Invalid id')
+def clean(d):
+    if not d: return d
+    d=dict(d); d['_id']=str(d['_id']); return d
+async def audit(user,action,detail=''):
+    await db.audit_logs.insert_one({'user':user['username'],'action':action,'detail':detail,'at':datetime.now(timezone.utc)})
+# Dashboard stats
+@router.get('/dashboard')
+async def dashboard():
+    return {'categories':await db.categories.count_documents({}),'menu_items':await db.menu_items.count_documents({}),
+    'tables':await db.tables.count_documents({}),'staff':await db.users.count_documents({}),
+    'available_items':await db.menu_items.count_documents({'is_available':True}),
+    'occupied_tables':await db.tables.count_documents({'status':'occupied'})}
+# Categories CRUD
+@router.get('/categories')
+async def list_categories(): return [clean(x) async for x in db.categories.find().sort('sort_order',1)]
+@router.post('/categories')
+async def create_category(request:Request,name:str=Form(...),sort_order:int=Form(0)):
+    user=await require_role('admin')(request)
+    if await db.categories.find_one({'name':name}): raise HTTPException(409,'Category exists')
+    r=await db.categories.insert_one({'name':name.strip(),'sort_order':sort_order,'created_at':datetime.now(timezone.utc)})
+    await audit(user,'create_category',name); return {'id':str(r.inserted_id)}
+@router.put('/categories/{id}')
+async def update_category(id:str,name:str=Form(...),sort_order:int=Form(0)):
+    await db.categories.update_one({'_id':oid(id)},{'$set':{'name':name,'sort_order':sort_order}}); return {'ok':True}
+@router.delete('/categories/{id}')
+async def delete_category(id:str):
+    if await db.menu_items.count_documents({'category_id':id}): raise HTTPException(409,'Category has menu items')
+    await db.categories.delete_one({'_id':oid(id)}); return {'ok':True}
+# Menu CRUD + validated image upload (jpg/png/webp, max 2MB, stored as data check only; save file to static/uploads)
+@router.get('/menu')
+async def list_menu(): return [clean(x) async for x in db.menu_items.find().sort('name',1)]
+@router.post('/menu')
+async def create_menu(name:str=Form(...),price:float=Form(...),category_id:str=Form(...),description:str=Form(''),is_veg:bool=Form(True),is_available:bool=Form(True),image:UploadFile|None=File(None)):
+    if price<0: raise HTTPException(400,'Invalid price')
+    image_url=''
+    if image and image.filename:
+        if image.content_type not in ('image/jpeg','image/png','image/webp'): raise HTTPException(400,'Only JPG/PNG/WEBP allowed')
+        data=await image.read()
+        if len(data)>2*1024*1024: raise HTTPException(400,'Image max 2MB')
+        import os; os.makedirs('static/uploads',exist_ok=True)
+        ext=image.filename.rsplit('.',1)[-1].lower(); fname=f"{secrets.token_hex(8)}.{ext}"
+        open(f'static/uploads/{fname}','wb').write(data); image_url=f'/static/uploads/{fname}'
+    doc={'name':name.strip(),'price':price,'category_id':category_id,'description':description,'is_veg':is_veg,'is_available':is_available,'image_url':image_url,'created_at':datetime.now(timezone.utc)}
+    r=await db.menu_items.insert_one(doc); return {'id':str(r.inserted_id)}
+@router.patch('/menu/{id}/availability')
+async def toggle_menu(id:str,is_available:bool=Form(...)):
+    await db.menu_items.update_one({'_id':oid(id)},{'$set':{'is_available':is_available}}); return {'ok':True}
+@router.put('/menu/{id}')
+async def update_menu(id:str,name:str=Form(...),price:float=Form(...),category_id:str=Form(...),description:str=Form(''),is_veg:bool=Form(True)):
+    await db.menu_items.update_one({'_id':oid(id)},{'$set':{'name':name,'price':price,'category_id':category_id,'description':description,'is_veg':is_veg}}); return {'ok':True}
+@router.delete('/menu/{id}')
+async def delete_menu(id:str): await db.menu_items.delete_one({'_id':oid(id)}); return {'ok':True}
+# Tables + QR
+@router.get('/tables')
+async def list_tables(): return [clean(x) async for x in db.tables.find().sort('table_no',1)]
+@router.post('/tables/generate')
+async def generate_tables(count:int=Form(...)):
+    if not 1<=count<=200: raise HTTPException(400,'Count 1-200')
+    created=0
+    for n in range(1,count+1):
+        if not await db.tables.find_one({'table_no':n}):
+            await db.tables.insert_one({'table_no':n,'qr_token':secrets.token_urlsafe(16),'status':'free','created_at':datetime.now(timezone.utc)}); created+=1
+    return {'created':created}
+@router.post('/tables/{id}/regenerate-qr')
+async def regen_qr(id:str):
+    token=secrets.token_urlsafe(16); await db.tables.update_one({'_id':oid(id)},{'$set':{'qr_token':token}}); return {'qr_token':token}
+@router.patch('/tables/{id}/status')
+async def table_status(id:str,status:str=Form(...)):
+    if status not in ('free','occupied','billing','disabled'): raise HTTPException(400,'Invalid status')
+    await db.tables.update_one({'_id':oid(id)},{'$set':{'status':status}}); return {'ok':True}
+@router.get('/tables/{id}/qr.png')
+async def table_qr(id:str,request:Request):
+    t=await db.tables.find_one({'_id':oid(id)})
+    if not t: raise HTTPException(404,'Table not found')
+    url=f"{str(request.base_url).rstrip('/')}/t/{t['qr_token']}"
+    img=qrcode.make(url); buf=io.BytesIO(); img.save(buf,format='PNG'); buf.seek(0)
+    return StreamingResponse(buf,media_type='image/png',headers={'Content-Disposition':f"attachment; filename=table-{t['table_no']}-qr.png"})
+# Staff management (admin creates kitchen/cashier/waiter, returns 2FA secret once)
+@router.get('/staff')
+async def list_staff(): return [clean(x) async for x in db.users.find({},{'password_hash':0,'totp_secret':0})]
+@router.post('/staff')
+async def create_staff(username:str=Form(...),email:str=Form(...),password:str=Form(...),role:str=Form(...)):
+    if role not in ('kitchen','cashier','waiter','admin'): raise HTTPException(400,'Invalid role')
+    if await db.users.find_one({'$or':[{'username':username},{'email':email.lower()}]}): raise HTTPException(409,'Username/email exists')
+    secret=new_totp_secret()
+    await db.users.insert_one({'username':username,'email':email.lower(),'role':role,'password_hash':hash_password(password),'totp_secret':secret,'is_active':True,'created_at':datetime.now(timezone.utc)})
+    return {'ok':True,'totp_secret':secret,'totp_uri':totp_uri(secret,username),'note':'Show this 2FA secret to staff once only'}
+@router.patch('/staff/{id}/active')
+async def staff_active(id:str,is_active:bool=Form(...)):
+    await db.users.update_one({'_id':oid(id)},{'$set':{'is_active':is_active}}); return {'ok':True}
+@router.post('/staff/{id}/reset-2fa')
+async def reset_2fa(id:str):
+    u=await db.users.find_one({'_id':oid(id)}); secret=new_totp_secret()
+    await db.users.update_one({'_id':oid(id)},{'$set':{'totp_secret':secret}})
+    return {'totp_secret':secret,'totp_uri':totp_uri(secret,u['username'])}

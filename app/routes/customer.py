@@ -1,0 +1,97 @@
+
+from fastapi import APIRouter,Request,HTTPException
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel,Field
+from datetime import datetime,timezone,date
+import json,re,secrets
+from ..database import db,redis
+router=APIRouter(tags=['customer'])
+class OrderItem(BaseModel):
+    menu_item_id:str; qty:int=Field(ge=1,le=20); note:str=''
+class OrderIn(BaseModel):
+    customer_name:str=Field(min_length=2,max_length=60)
+    mobile:str
+    payment_method:str  # cod / online
+    items:list[OrderItem]
+    note:str=''
+    coupon_code:str=''
+async def get_table(request:Request):
+    token=request.cookies.get('table_token')
+    if not token: raise HTTPException(401,'Scan table QR again')
+    t=await db.tables.find_one({'qr_token':token})
+    if not t or t.get('status')=='disabled': raise HTTPException(404,'Invalid or disabled table QR')
+    return t
+@router.get('/t/{token}')
+async def qr_landing(token:str):
+    t=await db.tables.find_one({'qr_token':token})
+    if not t or t.get('status')=='disabled': raise HTTPException(404,'Invalid table QR')
+    resp=RedirectResponse('/menu')
+    # Table cookie only for this dining session, 4 hours, JS cannot change table number
+    resp.set_cookie('table_token',token,max_age=4*3600,httponly=True,samesite='lax',path='/')
+    return resp
+@router.get('/api/customer/table')
+async def my_table(request:Request):
+    t=await get_table(request); return {'table_no':t['table_no'],'status':t['status']}
+@router.get('/api/customer/menu')
+async def menu():
+    cached=await redis.get('cache:menu')
+    if cached: return json.loads(cached)
+    cats=[{'_id':str(c['_id']),'name':c['name']} async for c in db.categories.find().sort('sort_order',1)]
+    items=[]
+    async for x in db.menu_items.find({'is_available':True}):
+        items.append({'_id':str(x['_id']),'name':x['name'],'price':x['price'],'category_id':x['category_id'],'description':x.get('description',''),'is_veg':x['is_veg'],'image_url':x.get('image_url','')})
+    data={'categories':cats,'items':items}
+    await redis.setex('cache:menu',300,json.dumps(data))  # 5 min cache
+    return data
+@router.post('/api/customer/orders')
+async def place_order(request:Request,payload:OrderIn):
+    t=await get_table(request)
+    if payload.payment_method not in ('cod','online'): raise HTTPException(400,'Payment method must be cod or online')
+    if not re.fullmatch(r'[6-9]\d{9}',payload.mobile.strip()): raise HTTPException(400,'Enter valid 10-digit mobile number')
+    if not payload.items: raise HTTPException(400,'Cart is empty')
+    # Rate limit: max 10 orders per table per 10 min (spam protection)
+    key=f"order_rate:{t['table_no']}"; n=await redis.incr(key)
+    if n==1: await redis.expire(key,600)
+    if n>10: raise HTTPException(429,'Too many orders. Call waiter.')
+    order_items=[]; subtotal=0
+    for it in payload.items:
+        from bson import ObjectId
+        try: doc=await db.menu_items.find_one({'_id':ObjectId(it.menu_item_id),'is_available':True})
+        except: doc=None
+        if not doc: raise HTTPException(400,'One item is sold out or invalid. Refresh menu.')
+        # Price always from DB, never trust frontend price (mass assignment / price tampering protection)
+        line=round(doc['price']*it.qty,2); subtotal+=line
+        order_items.append({'menu_item_id':str(doc['_id']),'name':doc['name'],'price':doc['price'],'qty':it.qty,'note':it.note[:120],'is_veg':doc['is_veg'],'line_total':line})
+    discount=0;coupon=''
+
+    if payload.coupon_code:
+
+        cp=await db.coupons.find_one({'code':payload.coupon_code.strip().upper(),'is_active':True})
+
+        if not cp:raise HTTPException(400,'Invalid coupon')
+
+        if subtotal<cp.get('min_amount',0):raise HTTPException(400,'Coupon minimum not met')
+
+        discount=round(subtotal*cp['percent']/100,2);coupon=cp['code']
+
+    taxable=subtotal-discount;gst=round(taxable*0.05,2);total=round(taxable+gst,2)
+    # Daily order number: ORD-20261227-1001 style counter in Redis
+    counter_key=f"order_counter:{date.today().isoformat()}"
+    seq=await redis.incr(counter_key)
+    if seq==1: await redis.expire(counter_key,172800)
+    order_no=f"ORD-{1000+seq}"
+    track_token=secrets.token_urlsafe(18)
+    doc={'order_no':order_no,'table_no':t['table_no'],'table_id':str(t['_id']),'customer_name':payload.customer_name.strip(),'mobile':payload.mobile.strip(),
+    'items':order_items,'subtotal':subtotal,'discount':discount,'coupon_code':coupon,'gst':gst,'grand_total':total,'payment_method':payload.payment_method,
+    'payment_status':'pending','order_status':'placed','note':payload.note[:200],'track_token':track_token,
+    'status_history':[{'status':'placed','at':datetime.now(timezone.utc)}],'created_at':datetime.now(timezone.utc)}
+    await db.orders.insert_one(doc)
+    await db.tables.update_one({'_id':t['_id']},{'$set':{'status':'occupied'}})
+    await redis.delete('cache:menu')
+    # Phase 4 kitchen websocket + Phase 5 payment will hook here. Online payment link creation in Phase 5.
+    return {'ok':True,'order_no':order_no,'table_no':t['table_no'],'grand_total':total,'payment_method':payload.payment_method,'payment_status':'pending','track_url':f'/order/{order_no}?token={track_token}'}
+@router.get('/api/customer/orders/{order_no}')
+async def track(order_no:str,token:str):
+    o=await db.orders.find_one({'order_no':order_no,'track_token':token})
+    if not o: raise HTTPException(404,'Order not found')
+    return {'order_no':o['order_no'],'table_no':o['table_no'],'items':o['items'],'grand_total':o['grand_total'],'payment_method':o['payment_method'],'payment_status':o['payment_status'],'order_status':o['order_status'],'created_at':str(o['created_at'])}

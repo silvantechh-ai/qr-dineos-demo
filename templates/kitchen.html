@@ -1,0 +1,34 @@
+<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><link rel=stylesheet href='/static/glass.css'><title>Kitchen</title>
+<style>body{display:block}.wrap{max-width:1400px;margin:auto}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}.col{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:22px;padding:14px;min-height:300px}.order{background:rgba(255,255,255,.14);backdrop-filter:blur(16px);border-radius:18px;padding:16px;margin:12px 0;border-left:8px solid #22c55e}.order.warn{border-left-color:#eab308}.order.late{border-left-color:#ef4444;animation:pulse 1s infinite}@keyframes pulse{50%{transform:scale(1.015)}}.big{font-size:34px;font-weight:900}.note{color:#fecaca;font-weight:700}button{width:auto;padding:11px 16px}.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}</style></head>
+<body><div class=wrap><div class=top><h1>👨‍🍳 Kitchen Dashboard</h1><div><span id=summary></span> <button onclick=enableSound()>🔔 Enable Sound</button> <button onclick=logout()>Logout</button></div></div>
+<p>{{user.username}} | New orders auto-refresh every 3 seconds</p>
+<div class=cols>
+<section class=col><h2>🔵 NEW</h2><div id=placed></div></section>
+<section class=col><h2>🟠 PREPARING</h2><div id=preparing></div></section>
+<section class=col><h2>🟢 READY</h2><div id=ready></div></section>
+</div>
+<section class=col style=margin-top:16px><h2>Item Sold Out Control</h2><div id=menu></div></section>
+</div><script>
+let known=new Set(),first=true,audio=null;
+function enableSound(){audio=new (window.AudioContext||window.webkitAudioContext)();beep();alert('Sound enabled')}
+function beep(){if(!audio)return;let o=audio.createOscillator(),g=audio.createGain();o.connect(g);g.connect(audio.destination);o.frequency.value=880;g.gain.value=.18;o.start();setTimeout(()=>o.stop(),450);}
+function mins(t){return Math.max(0,Math.floor((Date.now()-new Date(t))/60000))}
+function card(o){let m=mins(o.created_at),cls=m>=20?'late':m>=10?'warn':'';
+let btn=o.order_status=='placed'?`<button onclick="move('${o._id}','preparing')">Accept & Start Preparing</button>`:
+o.order_status=='preparing'?`<button onclick="move('${o._id}','ready')">Mark Ready</button>`:
+`<button onclick="move('${o._id}','served')">Mark Served</button>`;
+return `<div class="order ${cls}"><div class=big>TABLE ${o.table_no}</div><h2>${o.order_no}</h2><p>⏱ ${m} min ${m>=20?'🔴 DELAY':m>=10?'🟡':'🟢'}</p>${o.items.map(i=>`<p>${i.is_veg?'🟢':'🔴'} <b>${i.name} x ${i.qty}</b>${i.note?`<br><span class=note>Note: ${i.note}</span>`:''}</p>`).join('')}${o.note?`<p class=note>Order Note: ${o.note}</p>`:''}${btn}</div>`}
+async function load(){let r=await fetch('/api/kitchen/orders');if(r.status==401||r.status==403){location.href='/kitchen/login';return}
+let orders=await r.json();
+let newOnes=orders.filter(o=>o.order_status=='placed'&&!known.has(o._id));
+if(!first&&newOnes.length)beep();
+known=new Set(orders.map(o=>o._id));first=false;
+['placed','preparing','ready'].forEach(s=>document.getElementById(s).innerHTML=orders.filter(o=>o.order_status==s).map(card).join('')||'<p>No orders</p>');
+let s=await (await fetch('/api/kitchen/summary')).json();summary.textContent=`New ${s.placed} | Preparing ${s.preparing} | Ready ${s.ready} | Served Today ${s.served_today}`;
+let menuItems=await (await fetch('/api/kitchen/menu')).json();
+menu.innerHTML=menuItems.map(x=>`<p>${x.name} - ${x.is_available?'Available':'Sold Out'} <button onclick="toggleItem('${x._id}',${!x.is_available})">${x.is_available?'Mark Sold Out':'Make Available'}</button></p>`).join('');}
+async function move(id,status){let f=new FormData();f.append('status',status);let r=await fetch(`/api/kitchen/orders/${id}/status`,{method:'PATCH',body:f});if(!r.ok)alert((await r.json()).detail);load();}
+async function toggleItem(id,v){let f=new FormData();f.append('is_available',v);await fetch(`/api/kitchen/menu/${id}/availability`,{method:'PATCH',body:f});load();}
+async function logout(){await fetch('/api/auth/logout',{method:'POST'});location.href='/kitchen/login'}
+load();setInterval(load,3000);
+</script></body></html>

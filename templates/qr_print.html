@@ -1,0 +1,4 @@
+<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><title>QR Print</title><style>body{font-family:Arial}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.card{border:2px dashed #999;border-radius:20px;padding:20px;text-align:center;page-break-inside:avoid}.card img{width:220px;height:220px}@media print{button{display:none}}</style></head>
+<body><h1>Table QR Print Sheet</h1><button onclick=window.print()>Print All QR</button><div class=grid id=grid></div><script>
+fetch('/api/admin/tables').then(r=>r.json()).then(t=>grid.innerHTML=t.map(x=>`<div class=card><h2>TABLE ${x.table_no}</h2><img src="/api/admin/tables/${x._id}/qr.png"><p>Scan to Order</p></div>`).join(''));
+</script></body></html>

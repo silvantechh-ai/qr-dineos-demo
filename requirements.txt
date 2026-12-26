@@ -1,0 +1,17 @@
+fastapi
+uvicorn[standard]
+motor
+pymongo
+redis[hiredis]
+pydantic
+pydantic-settings
+python-dotenv
+passlib[bcrypt]
+pyotp
+qrcode[pil]
+httpx
+authlib
+itsdangerous
+python-multipart
+jinja2
+resend
