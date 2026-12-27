@@ -93,6 +93,71 @@ document.addEventListener('DOMContentLoaded',()=>{
   document.querySelectorAll('#side h1,#side h2,aside h1,aside h2').forEach(e=>{if(/QR DineOS/i.test(e.textContent))e.innerHTML='🍽️ QR DineOS';});
 });
 </script>
+
+<style id="dineosPhase2">
+/* compact sidebar */
+#side,aside,.sidebar{width:248px!important;min-width:248px!important;padding:20px 14px!important;overflow-y:auto!important;overflow-x:hidden!important;scrollbar-width:none!important}
+#side::-webkit-scrollbar,aside::-webkit-scrollbar{display:none!important}
+#side h1,#side h2{font-size:26px!important;margin:0 0 4px 8px!important}
+#side h1 span,#side h2 span,aside h1 span{color:#0f766e!important}
+#nav{margin-top:18px!important;display:flex!important;flex-direction:column!important;gap:2px!important}
+#nav a,aside nav a{padding:10px 12px!important;margin:0!important;font-size:15px!important;line-height:1.25!important;display:flex!important;align-items:center!important;gap:10px!important}
+.navGroup{font-size:11px;font-weight:900;letter-spacing:.12em;color:#94a3b8;text-transform:uppercase;margin:16px 12px 6px}
+#side>button{margin-top:18px!important;width:100%!important;padding:11px!important}
+/* compact cards */
+.card,.stat,.kpi{min-height:0!important;padding:18px!important}
+.big{font-size:34px!important;line-height:1!important}
+.grid,.stats,.cards{gap:16px!important}
+main,.main,#main{padding:22px!important}
+/* menu thumbs light */
+td .thumb,.thumb,td div[style]{background:#e6f4f2!important}
+img{object-fit:cover}
+/* kitchen light columns */
+.col,.column,.board-col,.lane,section{background:#fff!important;color:#17202b!important;border:1px solid #e3e8ef!important;border-radius:18px!important}
+.col h2,.column h2,section h2{color:#17202b!important}
+.servedBanner,.banner{background:#dcfce7!important;color:#14532d!important}
+.servedBanner *, .banner *{color:#14532d!important}
+/* login */
+body:has(form) form,body:has(.login) .login{box-shadow:0 20px 50px #0f172a14!important}
+button[onclick*="google" i],.googleBtn{background:#fff!important;color:#17202b!important;border:1px solid #d7dee8!important}
+</style>
+<script id="dineosPhase2Js">
+(function(){
+function lum(c){let m=c.match(/\d+/g);if(!m)return 255;return .2126*m[0]+.7152*m[1]+.0722*m[2]}
+function fixDark(){
+ document.querySelectorAll('div,section,aside,main,td').forEach(e=>{
+   let bg=getComputedStyle(e).backgroundColor;
+   if(bg && bg!=='rgba(0, 0, 0, 0)' && lum(bg)<55 && e.children.length>0){
+     // keep small icon/thumb boxes teal-light, big panels white
+     let r=e.getBoundingClientRect();
+     e.style.setProperty('background', r.width<90&&r.height<90?'#e6f4f2':'#ffffff','important');
+     e.style.setProperty('color','#17202b','important');
+   }
+ });
+ document.querySelectorAll('h1,h2,h3,h4,p,span,div').forEach(e=>{
+   let c=getComputedStyle(e).color;
+   // orange brand -> teal
+   if(c==='rgb(249, 115, 22)'||c==='rgb(234, 88, 12)'||c==='rgb(255, 107, 0)') e.style.setProperty('color','#0f766e','important');
+ });
+}
+function groupNav(){
+ let nav=document.querySelector('#nav'); if(!nav||nav.dataset.grouped)return; nav.dataset.grouped=1;
+ let groups=[['Overview',['Dashboard','Live Orders']],['Restaurant',['Menu','Categories','Tables','Billing','Kitchen']],['Insights',['Reports','Analytics','Sales','Offers','Coupons','Feedback','Reviews']],['Settings',['Staff','Restaurant','Profile','Settings','Notifications','Hours','Availability']]];
+ let links=[...nav.querySelectorAll('a')];
+ // move Profile to bottom area visually by ordering last in settings if present
+ groups.forEach(([name,keys])=>{
+   let matched=links.filter(a=>keys.some(k=>a.textContent.toLowerCase().includes(k.toLowerCase())));
+   if(!matched.length)return;
+   let h=document.createElement('div');h.className='navGroup';h.textContent=name;nav.appendChild(h);
+   matched.forEach(a=>nav.appendChild(a));
+ });
+ // any leftover links stay after
+ links.filter(a=>!a.parentNode||a.parentNode!==nav).forEach(a=>nav.appendChild(a));
+}
+function run(){fixDark();groupNav();}
+document.addEventListener('DOMContentLoaded',()=>{run();setInterval(run,1200);});
+})();
+</script>
 </head><body>
 <header><div><div class=logo>👨‍🍳 Kitchen <span>Dashboard</span></div><div class=muted id=who>Loading… • Auto-refresh 3 seconds</div></div>
 <div class=actions>
