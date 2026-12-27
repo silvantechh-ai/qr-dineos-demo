@@ -1,34 +1,117 @@
-<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><link rel=stylesheet href='/static/glass.css'><title>Kitchen</title>
-<style>body{display:block}.wrap{max-width:1400px;margin:auto}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}.col{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:22px;padding:14px;min-height:300px}.order{background:rgba(255,255,255,.14);backdrop-filter:blur(16px);border-radius:18px;padding:16px;margin:12px 0;border-left:8px solid #22c55e}.order.warn{border-left-color:#eab308}.order.late{border-left-color:#ef4444;animation:pulse 1s infinite}@keyframes pulse{50%{transform:scale(1.015)}}.big{font-size:34px;font-weight:900}.note{color:#fecaca;font-weight:700}button{width:auto;padding:11px 16px}.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}</style></head>
-<body><div class=wrap><div class=top><h1>👨‍🍳 Kitchen Dashboard</h1><div><span id=summary></span> <button onclick=enableSound()>🔔 Enable Sound</button> <button onclick=logout()>Logout</button></div></div>
-<p>{{user.username}} | New orders auto-refresh every 3 seconds</p>
-<div class=cols>
-<section class=col><h2>🔵 NEW</h2><div id=placed></div></section>
-<section class=col><h2>🟠 PREPARING</h2><div id=preparing></div></section>
-<section class=col><h2>🟢 READY</h2><div id=ready></div></section>
-</div>
-<section class=col style=margin-top:16px><h2>Item Sold Out Control</h2><div id=menu></div></section>
-</div><script>
-let known=new Set(),first=true,audio=null;
-function enableSound(){audio=new (window.AudioContext||window.webkitAudioContext)();beep();alert('Sound enabled')}
-function beep(){if(!audio)return;let o=audio.createOscillator(),g=audio.createGain();o.connect(g);g.connect(audio.destination);o.frequency.value=880;g.gain.value=.18;o.start();setTimeout(()=>o.stop(),450);}
+<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Kitchen • QR DineOS</title>
+<style>*{box-sizing:border-box;font-family:Inter,system-ui,Arial}body{margin:0;background:#0f1117;color:#fff}
+header{position:sticky;top:0;z-index:10;background:#151a26f2;backdrop-filter:blur(12px);border-bottom:1px solid #2a3042;padding:14px 22px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+.logo{font-size:25px;font-weight:950}.logo span{color:#f97316}.muted{color:#94a3b8}
+.actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}button{border:0;cursor:pointer;font-weight:850;border-radius:12px;padding:11px 15px}
+.btn{background:#262d40;color:#fff}.orange{background:#f97316;color:#fff}.green{background:#16a34a;color:#fff}.red{background:#dc2626;color:#fff}
+.bell{position:relative;font-size:19px}.badge{position:absolute;top:-6px;right:-6px;background:#dc2626;color:#fff;border-radius:50%;min-width:21px;height:21px;display:none;place-items:center;font-size:12px}
+main{padding:20px;max-width:1600px;margin:auto}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+.stat{background:#1a1f2c;border:1px solid #2a3042;border-radius:18px;padding:17px}.stat b{font-size:30px}.stat span{display:block;color:#94a3b8;margin-top:3px}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:start}
+.col{background:#151a26;border:1px solid #2a3042;border-radius:20px;padding:15px;min-height:420px}
+.col h2{margin:2px 0 15px;display:flex;justify-content:space-between}.count{background:#262d40;border-radius:20px;padding:3px 11px;font-size:14px}
+.order{background:#1e2536;border:1px solid #333c55;border-left:6px solid #3b82f6;border-radius:17px;padding:16px;margin-bottom:13px;animation:up .3s}
+.order.preparing{border-left-color:#f97316}.order.ready{border-left-color:#22c55e}
+@keyframes up{from{opacity:0;transform:translateY(10px)}}
+.table{font-size:27px;font-weight:950}.meta{display:flex;justify-content:space-between;color:#94a3b8;margin:5px 0 12px;flex-wrap:wrap;gap:6px}
+.item{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #2d354b}.qty{background:#f97316;border-radius:9px;padding:2px 9px;font-weight:950}
+.note{background:#3b2415;color:#fdba74;padding:10px;border-radius:11px;margin:12px 0}.delay{color:#f87171;font-weight:900}
+.order button{width:100%;margin-top:13px;padding:13px}.empty{text-align:center;color:#64748b;padding:55px 10px}
+.section{margin-top:22px;background:#151a26;border:1px solid #2a3042;border-radius:20px;padding:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.food{background:#1e2536;border:1px solid #333c55;border-radius:16px;padding:13px;display:flex;gap:12px;align-items:center}
+.thumb{width:54px;height:54px;border-radius:13px;background:#2a2118;display:grid;place-items:center;font-size:27px;overflow:hidden;flex:none}.thumb img{width:100%;height:100%;object-fit:cover}
+.food button{margin-left:auto;padding:9px 11px}.sold{opacity:.55}
+.modal{position:fixed;inset:0;background:#000b;display:none;z-index:30;place-items:center;padding:16px}.modal.on{display:grid}
+.panel{background:#1a1f2c;border:1px solid #333c55;border-radius:22px;padding:24px;width:min(480px,100%);animation:pop .3s;text-align:center}
+@keyframes pop{from{transform:scale(.85);opacity:0}}.avatar{width:82px;height:82px;border-radius:50%;background:#f97316;display:grid;place-items:center;font-size:40px;margin:auto}
+.profile{text-align:left}.profile div{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid #2d354b}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#fff;color:#111;padding:13px 18px;border-radius:14px;z-index:40;display:none;font-weight:850}
+@media(max-width:950px){.board{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}main{padding:13px}}
+</style></head><body>
+<header><div><div class=logo>👨‍🍳 Kitchen <span>Dashboard</span></div><div class=muted id=who>Loading… • Auto-refresh 3 seconds</div></div>
+<div class=actions>
+<button class="btn bell" onclick=showNew()>🔔<span class=badge id=badge>0</span></button>
+<button class=btn id=soundBtn onclick=enableSound()>🔇 Enable Sound</button>
+<button class=btn onclick=openProfile()>👤 Profile</button>
+<form method=post action=/logout style=margin:0><button class=orange>Logout</button></form>
+</div></header>
+<main>
+<section class=stats>
+<div class=stat><b id=sNew>0</b><span>🔵 New Orders</span></div>
+<div class=stat><b id=sPrep>0</b><span>🟠 Preparing</span></div>
+<div class=stat><b id=sReady>0</b><span>🟢 Ready</span></div>
+<div class=stat><b id=sServed>0</b><span>🍽️ Served Today</span></div>
+</section>
+<section class=board>
+<div class=col><h2>🔵 NEW <span class=count id=cNew>0</span></h2><div id=colPlaced></div></div>
+<div class=col><h2>🟠 PREPARING <span class=count id=cPrep>0</span></h2><div id=colPreparing></div></div>
+<div class=col><h2>🟢 READY <span class=count id=cReady>0</span></h2><div id=colReady></div></div>
+</section>
+<section class=section><h2>🚫 Sold Out Control</h2><p class=muted>Customer menu updates immediately.</p><div class=grid id=foods></div></section>
+</main>
+
+<div class=modal id=newModal><div class=panel><div style=font-size:58px>🔔</div><h2>New Order!</h2><div id=newBody></div><br>
+<button class=orange style=width:100%;padding:14px onclick="closeModal('newModal')">View Order</button></div></div>
+
+<div class=modal id=profileModal><div class=panel><div class=avatar>👨‍🍳</div><h2 id=pName>Kitchen</h2><div class=profile id=pBody></div><br>
+<button class=orange style=width:100%;padding:14px onclick="closeModal('profileModal')">Close</button></div></div>
+<div id=toast></div>
+<script>
+const $=id=>document.getElementById(id);let known=new Set(),first=true,sound=false,latestNew=null;
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function toast(m){$('toast').textContent=m;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',3000)}
+function enableSound(){sound=true;$('soundBtn').textContent='🔊 Sound On';beep();toast('Kitchen sound enabled')}
+function beep(){if(!sound)return;try{let a=new AudioContext();[880,880,1174].forEach((f,i)=>{let o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.value=.18;o.start(a.currentTime+i*.22);o.stop(a.currentTime+i*.22+.35)})}catch(e){}}
 function mins(t){return Math.max(0,Math.floor((Date.now()-new Date(t))/60000))}
-function card(o){let m=mins(o.created_at),cls=m>=20?'late':m>=10?'warn':'';
-let btn=o.order_status=='placed'?`<button onclick="move('${o._id}','preparing')">Accept & Start Preparing</button>`:
-o.order_status=='preparing'?`<button onclick="move('${o._id}','ready')">Mark Ready</button>`:
-`<button onclick="move('${o._id}','served')">Mark Served</button>`;
-return `<div class="order ${cls}"><div class=big>TABLE ${o.table_no}</div><h2>${o.order_no}</h2><p>⏱ ${m} min ${m>=20?'🔴 DELAY':m>=10?'🟡':'🟢'}</p>${o.items.map(i=>`<p>${i.is_veg?'🟢':'🔴'} <b>${i.name} x ${i.qty}</b>${i.note?`<br><span class=note>Note: ${i.note}</span>`:''}</p>`).join('')}${o.note?`<p class=note>Order Note: ${o.note}</p>`:''}${btn}</div>`}
-async function load(){let r=await fetch('/api/kitchen/orders');if(r.status==401||r.status==403){location.href='/kitchen/login';return}
-let orders=await r.json();
-let newOnes=orders.filter(o=>o.order_status=='placed'&&!known.has(o._id));
-if(!first&&newOnes.length)beep();
-known=new Set(orders.map(o=>o._id));first=false;
-['placed','preparing','ready'].forEach(s=>document.getElementById(s).innerHTML=orders.filter(o=>o.order_status==s).map(card).join('')||'<p>No orders</p>');
-let s=await (await fetch('/api/kitchen/summary')).json();summary.textContent=`New ${s.placed} | Preparing ${s.preparing} | Ready ${s.ready} | Served Today ${s.served_today}`;
-let menuItems=await (await fetch('/api/kitchen/menu')).json();
-menu.innerHTML=menuItems.map(x=>`<p>${x.name} - ${x.is_available?'Available':'Sold Out'} <button onclick="toggleItem('${x._id}',${!x.is_available})">${x.is_available?'Mark Sold Out':'Make Available'}</button></p>`).join('');}
-async function move(id,status){let f=new FormData();f.append('status',status);let r=await fetch(`/api/kitchen/orders/${id}/status`,{method:'PATCH',body:f});if(!r.ok)alert((await r.json()).detail);load();}
-async function toggleItem(id,v){let f=new FormData();f.append('is_available',v);await fetch(`/api/kitchen/menu/${id}/availability`,{method:'PATCH',body:f});load();}
-async function logout(){await fetch('/api/auth/logout',{method:'POST'});location.href='/kitchen/login'}
-load();setInterval(load,3000);
+function orderCard(o){
+ let m=mins(o.created_at),btn=o.order_status=='placed'?`<button class=orange onclick="moveOrder('${o._id}','preparing')">Accept & Start Preparing</button>`:
+ o.order_status=='preparing'?`<button class=green onclick="moveOrder('${o._id}','ready')">Mark Ready</button>`:
+ `<button class=green onclick="moveOrder('${o._id}','served')">Mark Served</button>`;
+ return `<article class="order ${o.order_status}"><div class=table>TABLE ${o.table_no}</div>
+ <div class=meta><b>${esc(o.order_no)}</b><span class="${m>=15?'delay':''}">⏱ ${m} min ${m>=15?'• DELAY':''}</span></div>
+ ${o.items.map(i=>`<div class=item><span>${i.is_veg?'🟢':'🔴'} ${esc(i.name)}${i.note?`<br><small class=muted>${esc(i.note)}</small>`:''}</span><span class=qty>× ${i.qty}</span></div>`).join('')}
+ ${o.note?`<div class=note>📝 ${esc(o.note)}</div>`:''}${btn}</article>`}
+async function loadOrders(){
+ let r=await fetch('/api/kitchen/orders');if(!r.ok)return;let orders=await r.json();
+ let groups={placed:[],preparing:[],ready:[]};orders.forEach(o=>groups[o.order_status]?.push(o));
+ $('colPlaced').innerHTML=groups.placed.map(orderCard).join('')||'<div class=empty>No new orders</div>';
+ $('colPreparing').innerHTML=groups.preparing.map(orderCard).join('')||'<div class=empty>Nothing preparing</div>';
+ $('colReady').innerHTML=groups.ready.map(orderCard).join('')||'<div class=empty>No ready orders</div>';
+ $('cNew').textContent=groups.placed.length;$('cPrep').textContent=groups.preparing.length;$('cReady').textContent=groups.ready.length;
+ $('badge').textContent=groups.placed.length;$('badge').style.display=groups.placed.length?'grid':'none';
+ let fresh=groups.placed.filter(o=>!known.has(o._id));
+ if(!first&&fresh.length){latestNew=fresh[fresh.length-1];beep();
+  $('newBody').innerHTML=`<h3>Table ${latestNew.table_no} • ${esc(latestNew.order_no)}</h3>`+latestNew.items.map(i=>`<p>${esc(i.name)} × ${i.qty}</p>`).join('');
+  $('newModal').classList.add('on');}
+ orders.forEach(o=>known.add(o._id));first=false;
+ let s=await (await fetch('/api/kitchen/summary')).json();
+ $('sNew').textContent=s.placed;$('sPrep').textContent=s.preparing;$('sReady').textContent=s.ready;$('sServed').textContent=s.served_today;
+}
+async function moveOrder(id,status){
+ let f=new FormData();f.append('status',status);
+ let r=await fetch('/api/kitchen/orders/'+id+'/status',{method:'PATCH',body:f});let d=await r.json();
+ if(!r.ok)return toast(d.detail||'Update failed');toast(d.order_no+' → '+status.toUpperCase());loadOrders();
+}
+async function loadFoods(){
+ let items=await (await fetch('/api/kitchen/menu')).json();
+ $('foods').innerHTML=items.map(x=>`<div class="food ${x.is_available?'':'sold'}">
+ <div class=thumb>${x.image_url?`<img src="${esc(x.image_url)}" onerror="this.remove()">`:''}<span>🍽️</span></div>
+ <div><b>${x.is_veg?'🟢':'🔴'} ${esc(x.name)}</b><br><small class=muted>${x.is_available?'Available':'Sold Out'}</small></div>
+ <button class="${x.is_available?'red':'green'}" onclick="toggleFood('${x._id}',${!x.is_available})">${x.is_available?'Sold Out':'Available'}</button></div>`).join('');
+}
+async function toggleFood(id,val){let f=new FormData();f.append('is_available',val);
+ let r=await fetch('/api/kitchen/menu/'+id+'/availability',{method:'PATCH',body:f});
+ if(r.ok){toast(val?'Item available':'Item sold out');loadFoods()}}
+function showNew(){if(latestNew)$('newModal').classList.add('on');else toast('No new order popup')}
+function closeModal(id){$(id).classList.remove('on')}
+async function openProfile(){
+ let p=await (await fetch('/api/kitchen/profile')).json();$('pName').textContent=p.name;
+ $('pBody').innerHTML=[['Username',p.username],['Role',p.role],['Email',p.email||'Not added'],['Mobile',p.mobile||'Not added'],['Shift',p.shift],['Status',p.status]]
+ .map(x=>`<div><span class=muted>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('');
+ $('profileModal').classList.add('on');
+}
+async function init(){let p=await (await fetch('/api/kitchen/profile')).json();$('who').textContent=p.username+' • '+p.shift+' • Auto-refresh 3 seconds';loadOrders();loadFoods()}
+init();setInterval(loadOrders,3000);
 </script></body></html>
