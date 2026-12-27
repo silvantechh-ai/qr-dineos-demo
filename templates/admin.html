@@ -1,22 +1,148 @@
-<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><link rel=stylesheet href='/static/glass.css'><title>Admin</title><style>.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.box{background:rgba(255,255,255,.12);padding:16px;border-radius:18px}section{margin-top:24px}li{margin:8px 0}button{width:auto;padding:9px 14px}select{width:100%;padding:13px;border-radius:14px;margin:8px 0}</style></head>
-<body><main class="card wide" style="width:min(1050px,100%)"><h1>Admin Dashboard</h1><p>{{user.username}} | <button onclick="logout()">Logout</button></p>
-<div class=grid id=stats></div>
-<section><h2>Categories</h2><form id=cat><input name=name placeholder="Category name" required><button>Add Category</button></form><ul id=cats></ul></section>
-<section><h2>Menu Item</h2><form id=menu enctype=multipart/form-data><input name=name placeholder="Item name" required><input name=price type=number step=0.01 placeholder=Price required><select name=category_id id=catSelect></select><input name=description placeholder=Description><label><input type=checkbox name=is_veg checked style=width:auto> Veg</label><input type=file name=image accept=".jpg,.jpeg,.png,.webp"><button>Add Item</button></form><ul id=items></ul></section>
-<section><h2>Tables & QR</h2><form id=tables><input name=count type=number placeholder="How many tables? e.g. 20" required><button>Generate Tables</button></form><div class=grid id=tableGrid></div></section>
-<section><h2>Staff</h2><form id=staff><input name=username placeholder=Username required><input name=email type=email placeholder=Email required><input name=password type=password placeholder="Temporary password" required><select name=role><option>kitchen</option><option>cashier</option><option>waiter</option><option>admin</option></select><button>Create Staff + 2FA</button></form><p id=staffMsg></p><ul id=staffList></ul></section>
-</main><script>
-async function api(url,opt={}){let r=await fetch(url,opt);if(r.status==401)location.href='/admin/login';return r.json()}
-async function load(){let d=await api('/api/admin/dashboard');stats.innerHTML=Object.entries(d).map(([k,v])=>`<div class=box><h2>${v}</h2>${k.replaceAll('_',' ')}</div>`).join('');
-let c=await api('/api/admin/categories');cats.innerHTML=c.map(x=>`<li>${x.name} <button onclick="del('/api/admin/categories/${x._id}')">Delete</button></li>`).join('');catSelect.innerHTML=c.map(x=>`<option value=${x._id}>${x.name}</option>`).join('');
-let m=await api('/api/admin/menu');items.innerHTML=m.map(x=>`<li>${x.is_veg?'🟢':'🔴'} ${x.name} - ₹${x.price} ${x.is_available?'Available':'Sold Out'} <button onclick="toggleItem('${x._id}',${!x.is_available})">${x.is_available?'Sold Out':'Available'}</button> <button onclick="del('/api/admin/menu/${x._id}')">Delete</button></li>`).join('');
-let t=await api('/api/admin/tables');tableGrid.innerHTML=t.map(x=>`<div class=box><h2>Table ${x.table_no}</h2>${x.status}<br><a style=color:#fff href="/api/admin/tables/${x._id}/qr.png">Download QR</a><br><button onclick="regen('${x._id}')">Regenerate QR</button></div>`).join('');
-let s=await api('/api/admin/staff');staffList.innerHTML=s.map(x=>`<li>${x.username} (${x.role}) ${x.is_active?'Active':'Disabled'}</li>`).join('');}
-async function post(id,url){document.getElementById(id).onsubmit=async e=>{e.preventDefault();let d=await api(url,{method:'POST',body:new FormData(e.target)});if(id=='staff')staffMsg.textContent='2FA Secret (show once): '+(d.totp_secret||d.detail);e.target.reset();load();}}
-post('cat','/api/admin/categories');post('menu','/api/admin/menu');post('tables','/api/admin/tables/generate');post('staff','/api/admin/staff');
-async function del(url){await api(url,{method:'DELETE'});load()}
-async function toggleItem(id,v){let f=new FormData();f.append('is_available',v);await api(`/api/admin/menu/${id}/availability`,{method:'PATCH',body:f});load()}
-async function regen(id){await api(`/api/admin/tables/${id}/regenerate-qr`,{method:'POST'});alert('QR regenerated. Old QR will not work.');load()}
+<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>QR DineOS Admin</title><style>
+*{box-sizing:border-box;font-family:Inter,system-ui,Arial}body{margin:0;background:#0f1117;color:#f4f4f5}
+a{color:inherit;text-decoration:none}button{cursor:pointer;border:0;border-radius:10px;padding:9px 14px;background:#f97316;color:#fff;font-weight:700}
+button.ghost{background:#262a36}button.danger{background:#dc2626}button.green{background:#16a34a}input,select,textarea{width:100%;padding:12px;border-radius:10px;border:1px solid #333;background:#1a1e29;color:#fff;margin:6px 0}
+.layout{display:flex;min-height:100vh}.side{width:240px;background:#151923;padding:20px;position:fixed;inset:0 auto 0 0;z-index:5}
+.logo{font-size:24px;font-weight:900}.logo span{color:#f97316}.nav{margin-top:28px;display:grid;gap:6px}
+.nav a{padding:12px 14px;border-radius:12px;color:#cbd5e1;transition:.25s}.nav a:hover,.nav a.on{background:#f97316;color:#fff;transform:translateX(4px)}
+.main{margin-left:240px;flex:1;padding:22px;animation:fade .35s}@keyframes fade{from{opacity:0;transform:translateY(8px)}}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:0;background:#0f1117ee;padding:10px 0;z-index:4;backdrop-filter:blur(10px)}
+.icon{position:relative;background:#1e2433;width:44px;height:44px;border-radius:50%;font-size:20px}
+.badge{position:absolute;top:-4px;right:-4px;background:#ef4444;font-size:11px;min-width:20px;height:20px;border-radius:20px;display:grid;place-items:center;padding:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}.card{background:#1a1f2c;border:1px solid #2a3042;border-radius:18px;padding:18px;transition:.25s}
+.card:hover{transform:translateY(-3px);border-color:#f97316}.big{font-size:32px;font-weight:900}.muted{color:#94a3b8}
+table{width:100%;border-collapse:collapse;background:#1a1f2c;border-radius:16px;overflow:hidden}th,td{padding:13px;text-align:left;border-bottom:1px solid #2a3042}
+.pill{padding:4px 10px;border-radius:20px;background:#334155;font-size:12px}.pill.occupied,.pill.pending,.pill.placed{background:#7c2d12}.pill.free,.pill.paid,.pill.ready,.pill.served{background:#14532d}.pill.preparing{background:#713f12}
+.page{display:none}.page.on{display:block;animation:fade .3s}.head{display:flex;justify-content:space-between;align-items:center;margin:18px 0}
+.modal{position:fixed;inset:0;background:#000a;display:none;place-items:center;z-index:20}.modal.on{display:grid}
+.box{background:#1c2230;width:min(520px,92vw);max-height:90vh;overflow:auto;border-radius:20px;padding:22px;animation:pop .25s}@keyframes pop{from{transform:scale(.92);opacity:0}}
+.panel{position:fixed;top:70px;right:18px;width:min(390px,92vw);max-height:75vh;overflow:auto;background:#1c2230;border:1px solid #333;border-radius:18px;padding:14px;z-index:15;display:none;box-shadow:0 20px 60px #000}
+.panel.on{display:block;animation:pop .25s}.note{padding:12px;border-bottom:1px solid #2d3448}.note.unread{background:#2a2118;border-radius:12px}
+#toasts{position:fixed;top:76px;right:18px;z-index:30;display:grid;gap:10px}.toast{background:#fff;color:#111;padding:14px 16px;border-radius:14px;box-shadow:0 15px 40px #000;animation:slide .3s;max-width:340px}
+@keyframes slide{from{transform:translateX(120%)}}.menuBtn{display:none}
+@media(max-width:800px){.side{transform:translateX(-100%);transition:.3s}.side.on{transform:none}.main{margin:0;padding:14px}.menuBtn{display:block}table{font-size:13px}th,td{padding:9px}}
+</style></head><body>
+<div class=layout>
+<aside class=side id=side><div class=logo>QR <span>DineOS</span></div><p class=muted>{{user.username}} · Admin</p>
+<nav class=nav id=nav></nav><br><button class=ghost onclick=logout()>Logout</button></aside>
+<main class=main>
+<div class=top><button class="icon menuBtn" onclick="side.classList.toggle('on')">☰</button>
+<div><h2 id=title style="margin:0">Dashboard</h2><small class=muted id=sync>Live sync starting…</small></div>
+<div style="display:flex;gap:10px"><button class=icon id=soundBtn onclick=toggleSound()>🔊</button>
+<button class=icon onclick=togglePanel()>🔔<span class=badge id=badge style=display:none>0</span></button></div></div>
+
+<section class=page id=p-dashboard><div class=grid id=stats></div><div class=head><h3>Live Tables</h3><a href="#/billing"><button>Open Billing</button></a></div><div id=liveTables></div></section>
+<section class=page id=p-orders><div class=head><h3>Live Orders (Customer + Kitchen)</h3><button onclick=loadAll(true)>Refresh</button></div><div id=orders></div></section>
+<section class=page id=p-menu><div class=head><h3>Menu Items</h3><button onclick=openModal('mMenu')">+ Add Item</button></div><input placeholder="Search menu…" oninput="renderMenu(this.value)"><div id=menuList></div></section>
+<section class=page id=p-categories><div class=head><h3>Categories</h3><button onclick=openModal('mCat')">+ Add Category</button></div><div id=catList></div></section>
+<section class=page id=p-tables><div class=head><h3>Tables & QR</h3><div><button class=ghost onclick="location.href='/admin/qr-print'">Print QR</button> <button onclick=openModal('mTables')">Generate</button></div></div><div class=grid id=tableGrid></div></section>
+<section class=page id=p-billing><div class=head><h3>Billing</h3><button onclick=loadAll(true)>Refresh</button></div><div class=grid id=billGrid></div></section>
+<section class=page id=p-staff><div class=head><h3>Staff</h3><button onclick=openModal('mStaff')">+ Create Staff</button></div><div id=staffList></div></section>
+<section class=page id=p-coupons><div class=head><h3>Coupons</h3><button onclick=openModal('mCoupon')">+ Add Coupon</button></div><div id=couponList></div></section>
+<section class=page id=p-reports><div class=head><h3>Sales Report</h3><select id=days onchange=loadReports() style=width:140px><option value=1>Today</option><option value=7 selected>7 Days</option><option value=30>30 Days</option></select></div><div id=report></div></section>
+<section class=page id=p-feedback><div class=head><h3>Customer Feedback</h3></div><p id=avg></p><div id=feedbackList></div></section>
+</main></div>
+
+<div class=panel id=panel><div class=head><b>Notifications</b><button class=ghost onclick=markRead()>Mark all read</button></div><div id=notes></div></div>
+<div id=toasts></div>
+
+<div class=modal id=mCat><form class=box onsubmit="submitForm(event,'/api/admin/categories','mCat')"><h3>Add Category</h3><input name=name placeholder="Category name" required><button>Add</button> <button type=button class=ghost onclick=closeModal('mCat')>Cancel</button></form></div>
+<div class=modal id=mMenu><form class=box enctype=multipart/form-data onsubmit="submitForm(event,'/api/admin/menu','mMenu')"><h3>Add Menu Item</h3><input name=name placeholder="Item name" required><input name=price type=number step=0.01 placeholder=Price required><select name=category_id id=catSelect></select><textarea name=description placeholder=Description></textarea><label><input type=checkbox name=is_veg checked style=width:auto> Veg</label><input type=file name=image accept=".jpg,.jpeg,.png,.webp"><br><button>Add Item</button> <button type=button class=ghost onclick=closeModal('mMenu')>Cancel</button></form></div>
+<div class=modal id=mTables><form class=box onsubmit="submitForm(event,'/api/admin/tables/generate','mTables')"><h3>Generate Tables</h3><input name=count type=number placeholder="How many tables? e.g. 20" required><button>Generate</button> <button type=button class=ghost onclick=closeModal('mTables')>Cancel</button></form></div>
+<div class=modal id=mStaff><form class=box onsubmit="submitStaff(event)"><h3>Create Staff + 2FA</h3><input name=username placeholder=Username required><input name=email type=email placeholder=Email required><input name=password type=password placeholder="Temporary password" required><select name=role><option>kitchen</option><option>cashier</option><option>waiter</option><option>admin</option></select><p id=staffMsg></p><button>Create</button> <button type=button class=ghost onclick=closeModal('mStaff')>Cancel</button></form></div>
+<div class=modal id=mCoupon><form class=box onsubmit="submitForm(event,'/api/admin/coupons','mCoupon')"><h3>Add Coupon</h3><input name=code placeholder="Code e.g. FIRST10" required><input name=percent type=number placeholder="Percent off" required><input name=min_amount type=number placeholder="Minimum amount"><button>Add</button> <button type=button class=ghost onclick=closeModal('mCoupon')>Cancel</button></form></div>
+<div class=modal id=mBill><div class=box id=billBox></div></div>
+<div class=modal id=mConfirm><div class=box><h3>Confirm delete?</h3><p class=muted>This cannot be undo.</p><button class=danger id=confirmYes>Delete</button> <button class=ghost onclick=closeModal('mConfirm')>Cancel</button></div></div>
+
+<script>
+let D={menu:[],cats:[],tables:[],bill:[],notes:[]},seen=new Set(JSON.parse(localStorage.seenNotes||'[]')),first=true;
+let sound=localStorage.sound!=='off',audio;
+const pages=[['dashboard','🏠 Dashboard'],['orders','🧾 Live Orders'],['menu','🍽️ Menu'],['categories','🗂️ Categories'],['tables','🪑 Tables & QR'],['billing','💳 Billing'],['staff','👥 Staff'],['coupons','🎟️ Coupons'],['reports','📊 Reports'],['feedback','⭐ Feedback']];
+nav.innerHTML=pages.map(p=>`<a href="#/${p[0]}" data-p="${p[0]}">${p[1]}</a>`).join('');
+function route(){let p=(location.hash.replace('#/','')||'dashboard');if(!pages.find(x=>x[0]==p))p='dashboard';
+document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));document.getElementById('p-'+p).classList.add('on');
+document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.dataset.p==p));title.textContent=pages.find(x=>x[0]==p)[1].slice(3);side.classList.remove('on')}
+addEventListener('hashchange',route);
+async function api(u,o={}){let r=await fetch(u,o);if(r.status==401||r.status==403){location.href='/admin/login';throw 0}return r.json()}
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function openModal(id){document.getElementById(id).classList.add('on')}function closeModal(id){document.getElementById(id).classList.remove('on')}
+document.querySelectorAll('.modal').forEach(m=>m.onclick=e=>{if(e.target==m)m.classList.remove('on')});
+function toast(t,b=''){let d=document.createElement('div');d.className='toast';d.innerHTML=`<b>${esc(t)}</b><br>${esc(b)}`;toasts.append(d);setTimeout(()=>d.remove(),6000)}
+function beep(type='order'){if(!sound)return;try{audio=audio||new (AudioContext)();let f=type=='ready'?[880,1174]:type=='pay'?[659,988,1318]:[784,784,1046];
+f.forEach((x,i)=>{let o=audio.createOscillator(),g=audio.createGain();o.frequency.value=x;o.connect(g);g.connect(audio.destination);g.gain.setValueAtTime(.18,audio.currentTime+i*.18);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+i*.18+.35);o.start(audio.currentTime+i*.18);o.stop(audio.currentTime+i*.18+.4)})}catch(e){}}
+document.addEventListener('click',()=>{if(audio&&audio.state=='suspended')audio.resume()},{once:false});
+function toggleSound(){sound=!sound;localStorage.sound=sound?'on':'off';soundBtn.textContent=sound?'🔊':'🔇';if(sound)beep('ready');toast('Sound '+(sound?'ON':'OFF'))}
+soundBtn.textContent=sound?'🔊':'🔇';
+function togglePanel(){panel.classList.toggle('on')}
+function markRead(){D.notes.forEach(n=>seen.add(n.id));saveSeen();renderNotes()}
+function saveSeen(){localStorage.seenNotes=JSON.stringify([...seen].slice(-300))}
+function renderNotes(){let un=D.notes.filter(n=>!seen.has(n.id)).length;badge.textContent=un;badge.style.display=un?'grid':'none';
+notes.innerHTML=D.notes.map(n=>`<div class="note ${seen.has(n.id)?'':'unread'}"><b>${esc(n.icon)} ${esc(n.title)}</b><br><span class=muted>${esc(n.body)}</span><br><small>${esc(n.time)}</small></div>`).join('')||'<p class=muted>No updates yet</p>'}
+function notify(id,icon,t,b,type){if(D.notes.find(n=>n.id==id))return;D.notes.unshift({id,icon,title:t,body:b,time:new Date().toLocaleTimeString()});
+if(!first&&!seen.has(id)){toast(icon+' '+t,b);beep(type)}renderNotes()}
+async function loadAll(manual){
+try{
+let [dash,cats,menu,tables,staff,bill,coupons,fb,audit]=await Promise.all([
+api('/api/admin/dashboard'),api('/api/admin/categories'),api('/api/admin/menu'),api('/api/admin/tables'),
+api('/api/admin/staff'),api('/api/admin/billing/tables'),api('/api/admin/coupons'),api('/api/admin/feedback'),api('/api/admin/audit-logs')]);
+D={...D,menu,cats,tables,bill};
+stats.innerHTML=Object.entries(dash).map(([k,v])=>`<div class=card><div class=big>${v}</div><div class=muted>${k.replaceAll('_',' ')}</div></div>`).join('');
+catSelect.innerHTML=cats.map(x=>`<option value=${x._id}>${esc(x.name)}</option>`).join('');
+catList.innerHTML=`<table><tr><th>Category</th><th></th></tr>${cats.map(x=>`<tr><td>${esc(x.name)}</td><td><button class=danger onclick="confirmDel('/api/admin/categories/${x._id}')">Delete</button></td></tr>`).join('')}</table>`;
+renderMenu('');
+tableGrid.innerHTML=tables.map(x=>`<div class=card><h3>Table ${x.table_no}</h3><span class="pill ${x.status}">${x.status}</span><br><br><a href="/api/admin/tables/${x._id}/qr.png"><button class=ghost>Download QR</button></a> <button onclick="regen('${x._id}')">Regenerate</button></div>`).join('');
+staffList.innerHTML=`<table><tr><th>User</th><th>Role</th><th>Status</th></tr>${staff.map(x=>`<tr><td>${esc(x.username)}</td><td>${x.role}</td><td><span class="pill ${x.is_active?'paid':'pending'}">${x.is_active?'Active':'Disabled'}</span></td></tr>`).join('')}</table>`;
+billGrid.innerHTML=bill.map(t=>`<div class=card onclick="showBill(${t.table_no})"><h3>Table ${t.table_no}</h3><span class="pill ${t.status}">${t.status}</span><p>${t.orders} order(s)</p><div class=big>₹${t.bill_total}</div><p class=muted>${t.payment_status=='pending'?'🔴 Pending ₹'+t.pending_amount:t.payment_status=='paid'?'🟢 Paid':'Free'}</p></div>`).join('');
+liveTables.innerHTML=billGrid.innerHTML;
+couponList.innerHTML=`<table><tr><th>Code</th><th>Off</th><th>Min</th><th></th></tr>${coupons.map(x=>`<tr><td><b>${esc(x.code)}</b></td><td>${x.percent}%</td><td>₹${x.min_amount}</td><td><button class=danger onclick="confirmDel('/api/admin/coupons/${x.code}')">Delete</button></td></tr>`).join('')}</table>`;
+avg.textContent=`Average ${fb.average_rating}/5 (${fb.total} reviews)`;
+feedbackList.innerHTML=fb.feedback.map(x=>`<div class=card style=margin:10px 0>${'⭐'.repeat(x.rating)} Table ${x.table_no||'-'} ${esc(x.order_no||'')}<br>${esc(x.comment||'')}<br><small class=muted>${esc(x.mobile)} · ${esc(x.created_at)}</small></div>`).join('')||'No feedback yet';
+await loadOrders(bill);
+// notifications from audit + feedback + billing
+audit.slice(0,30).reverse().forEach(a=>notify('a'+a._id+a.action+a.at,'🔔',a.action.replaceAll('_',' '),`${a.user||''} ${a.detail||''}`,a.action.includes('payment')?'pay':'order'));
+fb.feedback.slice(0,10).reverse().forEach((x,i)=>notify('f'+x.created_at+x.mobile,'⭐','New feedback '+x.rating+'/5',`Table ${x.table_no||'-'} ${x.comment||''}`,'ready'));
+bill.filter(t=>t.payment_status=='pending').forEach(t=>notify('bill'+t.table_no+t.pending_amount,'💳','Bill pending','Table '+t.table_no+' · ₹'+t.pending_amount,'pay'));
+sync.textContent='● Live · updated '+new Date().toLocaleTimeString();
+if(manual)toast('Updated','Latest customer & kitchen data loaded');
+first=false;
+}catch(e){sync.textContent='Sync retrying…'}}
+async function loadOrders(bill){
+let rows=[];
+for(let t of bill.filter(x=>x.orders>0)){let d=await api('/api/admin/billing/tables/'+t.table_no);
+(d.orders||[]).forEach(o=>{rows.push({...o,table_no:t.table_no});
+let st=o.order_status||o.status||'placed';
+notify('o'+o._id+st, st=='ready'?'✅':st=='preparing'?'👨‍🍳':'🧾',
+st=='placed'?'New customer order':'Kitchen: '+st,`${o.order_no} · Table ${t.table_no} · ₹${o.grand_total}`,st=='ready'?'ready':'order')})}
+orders.innerHTML=rows.length?`<table><tr><th>Order</th><th>Table</th><th>Customer</th><th>Items</th><th>Total</th><th>Kitchen</th><th>Payment</th></tr>
+${rows.map(o=>`<tr><td><b>${esc(o.order_no)}</b></td><td>${o.table_no}</td><td>${esc(o.customer_name)}<br><small>${esc(o.mobile)}</small></td>
+<td>${o.items.map(i=>esc(i.name)+' x'+i.qty).join('<br>')}</td><td>₹${o.grand_total}</td>
+<td><span class="pill ${o.order_status||o.status}">${o.order_status||o.status||'placed'}</span></td>
+<td><span class="pill ${o.payment_status}">${o.payment_method} / ${o.payment_status}</span></td></tr>`).join('')}</table>`:'<div class=card>No live orders</div>'}
+function renderMenu(q){let m=D.menu.filter(x=>x.name.toLowerCase().includes(q.toLowerCase()));
+menuList.innerHTML=`<table><tr><th>Item</th><th>Price</th><th>Status</th><th>Actions</th></tr>${m.map(x=>`<tr><td>${x.is_veg?'🟢':'🔴'} <b>${esc(x.name)}</b><br><small class=muted>${esc(x.description||'')}</small></td><td>₹${x.price}</td>
+<td><span class="pill ${x.is_available?'paid':'pending'}">${x.is_available?'Available':'Sold Out'}</span></td>
+<td><button class=ghost onclick="toggleItem('${x._id}',${!x.is_available})">${x.is_available?'Sold Out':'Available'}</button> <button class=danger onclick="confirmDel('/api/admin/menu/${x._id}')">Delete</button></td></tr>`).join('')}</table>`}
+async function loadReports(){let d=await api('/api/admin/reports/sales?days='+days.value);
+report.innerHTML=`<div class=grid><div class=card><div class=big>₹${d.total_sales}</div>Total Sales</div><div class=card><div class=big>${d.paid_orders}</div>Paid Orders</div>
+<div class=card><div class=big>₹${d.cod_sales}</div>COD / Counter</div><div class=card><div class=big>₹${d.online_sales}</div>Online</div></div>
+<h3>Top Items</h3><table><tr><th>Item</th><th>Qty</th><th>Revenue</th></tr>${d.top_items.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.qty}</td><td>₹${x.revenue}</td></tr>`).join('')}</table>`}
+async function submitForm(e,url,mid){e.preventDefault();let d=await api(url,{method:'POST',body:new FormData(e.target)});
+if(d.detail){toast('Error',d.detail);return}e.target.reset();closeModal(mid);toast('✅ Saved');loadAll()}
+async function submitStaff(e){e.preventDefault();let d=await api('/api/admin/staff',{method:'POST',body:new FormData(e.target)});
+staffMsg.textContent=d.totp_secret?'2FA Secret (show once): '+d.totp_secret:(d.detail||'Created');toast('Staff created');loadAll()}
+function confirmDel(url){openModal('mConfirm');confirmYes.onclick=async()=>{await api(url,{method:'DELETE'});closeModal('mConfirm');toast('Deleted');loadAll()}}
+async function toggleItem(id,v){let f=new FormData();f.append('is_available',v);await api(`/api/admin/menu/${id}/availability`,{method:'PATCH',body:f});toast(v?'Item available':'Item sold out');loadAll()}
+async function regen(id){await api(`/api/admin/tables/${id}/regenerate-qr`,{method:'POST'});toast('QR regenerated','Old QR will not work');loadAll()}
+async function showBill(n){let d=await api('/api/admin/billing/tables/'+n);
+billBox.innerHTML=`<h3>Table ${n} Bill ₹${d.bill_total} · Pending ₹${d.pending_amount}</h3>`+
+d.orders.map(o=>`<div class=card style=margin:10px 0><b>${esc(o.order_no)}</b> ${esc(o.customer_name)}<br>${o.items.map(i=>esc(i.name)+' x'+i.qty+' = ₹'+i.line_total).join('<br>')}<br>GST ₹${o.gst} <b>Total ₹${o.grand_total}</b><br>${o.payment_method} / ${o.payment_status}
+${o.payment_status=='pending'?`<br><br><button class=green onclick="markPaid('${o._id}',${n})">Collect COD & Mark Paid</button>`:''}</div>`).join('')+
+`<button class=green onclick="markAll(${n})">Mark Full Table Paid</button> <button class=ghost onclick=window.print()>Print</button>
+<button class=danger onclick="closeTable(${n})">Close Table</button> <button class=ghost onclick=closeModal('mBill')>Close</button>`;openModal('mBill')}
+async function markPaid(id,n){let f=new FormData();f.append('method','cod');await api(`/api/admin/billing/orders/${id}/mark-paid`,{method:'PATCH',body:f});toast('💰 Payment collected');beep('pay');loadAll();showBill(n)}
+async function markAll(n){let f=new FormData();f.append('method','cod');await api(`/api/admin/billing/tables/${n}/mark-all-paid`,{method:'PATCH',body:f});toast('💰 Full table paid');beep('pay');loadAll();showBill(n)}
+async function closeTable(n){let d=await api(`/api/admin/billing/tables/${n}/close`,{method:'POST'});toast(d.message||d.detail||'Table closed');closeModal('mBill');loadAll()}
 async function logout(){await fetch('/api/auth/logout',{method:'POST'});location.href='/admin/login'}
-load();
+route();loadAll();loadReports();setInterval(loadAll,3000);
 </script></body></html>
