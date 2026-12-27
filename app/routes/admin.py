@@ -137,10 +137,14 @@ async def update_restaurant(request:Request,name:str=Form(...),tagline:str=Form(
     await db.restaurant.update_one({'_id':'main'},{'$set':doc},{'upsert':True})
     await audit(user,'update_restaurant_profile',name); return {'ok':True}
 @router.put('/staff/{id}')
-async def update_staff(id:str,name:str=Form(''),email:str=Form(...),mobile:str=Form(''),role:str=Form(...),shift:str=Form('Day Shift'),is_active:bool=Form(True)):
+async def update_staff(id:str,name:str=Form(''),email:str=Form(...),mobile:str=Form(''),role:str=Form(...),shift:str=Form('Day Shift'),is_active:bool=Form(True),password:str=Form('')):
     if role not in ('kitchen','cashier','waiter','admin'): raise HTTPException(400,'Invalid role')
-    await db.users.update_one({'_id':oid(id)},{'$set':{'name':name,'email':email.lower(),'mobile':mobile,'role':role,'shift':shift,'is_active':is_active}})
-    return {'ok':True}
+    upd={'name':name,'email':email.lower(),'mobile':mobile,'role':role,'shift':shift,'is_active':is_active}
+    if password:
+        if len(password)<8: raise HTTPException(400,'Staff password minimum 8 characters')
+        upd['password_hash']=hash_password(password)
+    await db.users.update_one({'_id':oid(id)},{'$set':upd})
+    return {'ok':True,'message':'Staff updated'+(' and password reset' if password else '')}
 @router.delete('/staff/{id}')
 async def delete_staff(request:Request,id:str):
     user=await require_role('admin')(request)

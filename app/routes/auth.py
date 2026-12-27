@@ -76,7 +76,8 @@ async def update_my_profile(request:Request,role:str=Form(...),name:str=Form('')
     return {'ok':True,'message':'Profile saved successfully'}
 @router.post('/change-password')
 async def change_password(request:Request,role:str=Form(...),current_password:str=Form(...),new_password:str=Form(...)):
-    user=await current_user(request,(role,))
+    if role!='admin': raise HTTPException(403,'Only Admin can change passwords')
+    user=await current_user(request,('admin',))
     u=await db.users.find_one({'username':user['username']})
     if not u or not verify_password(current_password,u['password_hash']): raise HTTPException(400,'Current password is wrong')
     if len(new_password)<8: raise HTTPException(400,'New password minimum 8 characters')

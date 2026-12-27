@@ -140,14 +140,14 @@ table{width:100%;border-collapse:collapse;background:#1a1f2c;border-radius:16px;
 <div class=modal id=mEditStaff><form class=box onsubmit=saveEditStaff(event)><h3>Edit Staff</h3><input type=hidden id=sId>
 <input name=name id=sName placeholder="Full name"><input name=email id=sEmail type=email placeholder=Email required>
 <input name=mobile id=sMobile placeholder=Mobile><select name=role id=sRole><option>kitchen</option><option>cashier</option><option>waiter</option><option>admin</option></select>
-<input name=shift id=sShift placeholder="Shift"><label><input type=checkbox name=is_active id=sActive style=width:auto> Active</label><br>
+<input name=shift id=sShift placeholder="Shift"><label>Reset Password (Admin only, leave blank to keep old)</label><input name=password id=sPass type=password minlength=8 placeholder="New password for this staff"><label><input type=checkbox name=is_active id=sActive style=width:auto> Active</label><br>
 <button>Save Staff</button> <button type=button class=ghost onclick=closeModal('mEditStaff')>Cancel</button></form></div>
 <div class=modal id=mConfirm><div class=box><h3>Confirm delete?</h3><p class=muted>This cannot be undo.</p><button class=danger id=confirmYes>Delete</button> <button class=ghost onclick=closeModal('mConfirm')>Cancel</button></div></div>
 
 <script>
 let D={menu:[],cats:[],tables:[],bill:[],notes:[]},seen=new Set(JSON.parse(localStorage.seenNotes||'[]')),first=true;
 let sound=localStorage.sound!=='off',audio;
-const pages=[['dashboard','🏠 Dashboard'],['orders','🧾 Live Orders'],['menu','🍽️ Menu'],['categories','🗂️ Categories'],['tables','🪑 Tables & QR'],['billing','💳 Billing'],['staff','👥 Staff'],['coupons','🎟️ Coupons'],['reports','📊 Reports'],['feedback','⭐ Feedback'],['profile','👤 Profile']];
+const pages=[['dashboard','🏠 Dashboard'],['profile','👤 Profile'],['orders','🧾 Live Orders'],['menu','🍽️ Menu'],['categories','🗂️ Categories'],['tables','🪑 Tables & QR'],['billing','💳 Billing'],['staff','👥 Staff'],['coupons','🎟️ Coupons'],['reports','📊 Reports'],['feedback','⭐ Feedback']];
 nav.innerHTML=pages.map(p=>`<a href="#/${p[0]}" data-p="${p[0]}">${p[1]}</a>`).join('');
 function route(){let p=(location.hash.replace("#/","")||location.pathname.split("/")[2]||"dashboard");if(!pages.find(x=>x[0]==p))p="dashboard";
 document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));document.getElementById('p-'+p).classList.add('on');
