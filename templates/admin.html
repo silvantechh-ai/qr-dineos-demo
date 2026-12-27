@@ -60,7 +60,7 @@ let D={menu:[],cats:[],tables:[],bill:[],notes:[]},seen=new Set(JSON.parse(local
 let sound=localStorage.sound!=='off',audio;
 const pages=[['dashboard','🏠 Dashboard'],['orders','🧾 Live Orders'],['menu','🍽️ Menu'],['categories','🗂️ Categories'],['tables','🪑 Tables & QR'],['billing','💳 Billing'],['staff','👥 Staff'],['coupons','🎟️ Coupons'],['reports','📊 Reports'],['feedback','⭐ Feedback']];
 nav.innerHTML=pages.map(p=>`<a href="#/${p[0]}" data-p="${p[0]}">${p[1]}</a>`).join('');
-function route(){let p=(location.hash.replace('#/','')||'dashboard');if(!pages.find(x=>x[0]==p))p='dashboard';
+function route(){let p=(location.hash.replace("#/","")||location.pathname.split("/")[2]||"dashboard");if(!pages.find(x=>x[0]==p))p="dashboard";
 document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));document.getElementById('p-'+p).classList.add('on');
 document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.dataset.p==p));title.textContent=pages.find(x=>x[0]==p)[1].slice(3);side.classList.remove('on')}
 addEventListener('hashchange',route);
