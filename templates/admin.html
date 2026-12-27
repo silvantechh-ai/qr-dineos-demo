@@ -259,6 +259,9 @@ async function saveEditStaff(e){e.preventDefault();let f=new FormData(e.target);
 let d=await api('/api/admin/staff/'+sId.value,{method:'PUT',body:f});toast(d.ok?'✅ Staff updated':(d.detail||'Error'));closeModal('mEditStaff');loadAll()}
 loadProfile();
 
-async function logout(){let f=new FormData();f.append('role','admin');await fetch('/api/auth/logout',{method:'POST',body:f});location.href='/admin/login'}
+async function logout(){let o=document.getElementById('logoutOverlay');if(o)o.classList.add('on');
+try{let f=new FormData();f.append('role','admin');
+await Promise.race([fetch('/api/auth/logout',{method:'POST',body:f,keepalive:true}),new Promise(r=>setTimeout(r,4000))])}catch(e){}
+location.replace('/admin/login')}
 route();loadAll();loadReports();setInterval(loadAll,3000);
-</script></body></html>
+</script><div id=logoutOverlay><div><div class=spin></div><h2>Logging out…</h2><p>Thank you! Please wait, securely closing your Admin session.</p></div></div></body></html>
