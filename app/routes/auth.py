@@ -15,7 +15,7 @@ async def finish_login(user,request):
     token,idle=await create_session(user,request.client.host if request.client else '',request.headers.get('user-agent',''))
     await db.audit_logs.insert_one({'user':user['username'],'action':'login','role':user['role'],'at':datetime.now(timezone.utc)})
     resp=JSONResponse({'ok':True,'role':user['role'],'redirect':'/admin' if user['role']=='admin' else '/kitchen'})
-    resp.set_cookie('session_id',token,max_age=idle,httponly=True,secure=settings.ENV=='production',samesite='lax',path='/')
+    resp.set_cookie(user['role']+'_session',token,max_age=idle,httponly=True,secure=settings.ENV=='production',samesite='lax',path='/')
     return resp
 @router.post('/login')
 async def login(request:Request,username:str=Form(...),password:str=Form(...),totp_code:str=Form(...),expected_role:str=Form(...)):
@@ -27,9 +27,10 @@ async def login(request:Request,username:str=Form(...),password:str=Form(...),to
     await redis.delete(f'login_fail:{username}')
     return await finish_login(user,request)
 @router.post('/logout')
-async def logout(request:Request):
-    await destroy_session(request.cookies.get('session_id'))
-    resp=JSONResponse({'ok':True}); resp.delete_cookie('session_id',path='/'); return resp
+async def logout(request:Request,role:str=Form('')):
+    name=(role+'_session') if role in ('admin','kitchen','cashier','waiter') else 'session_id'
+    await destroy_session(request.cookies.get(name))
+    resp=JSONResponse({'ok':True}); resp.delete_cookie(name,path='/'); return resp
 @router.get('/google')
 async def google_login():
     if not settings.GOOGLE_CLIENT_ID: raise HTTPException(503,'Google login not configured')

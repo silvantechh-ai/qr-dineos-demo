@@ -2,7 +2,7 @@
 from fastapi import APIRouter,Request,HTTPException
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel,Field
-from datetime import datetime,timezone,date
+from datetime import datetime,timezone,date,timedelta
 import json,re,secrets
 from ..database import db,redis
 router=APIRouter(tags=['customer'])
@@ -94,4 +94,16 @@ async def place_order(request:Request,payload:OrderIn):
 async def track(order_no:str,token:str):
     o=await db.orders.find_one({'order_no':order_no,'track_token':token})
     if not o: raise HTTPException(404,'Order not found')
-    return {'order_no':o['order_no'],'table_no':o['table_no'],'items':o['items'],'grand_total':o['grand_total'],'payment_method':o['payment_method'],'payment_status':o['payment_status'],'order_status':o['order_status'],'created_at':str(o['created_at'])}
+    exp=o.get('track_expires_at')
+    if exp and exp.replace(tzinfo=timezone.utc)<datetime.now(timezone.utc): raise HTTPException(410,'Tracking link expired. Thank you for dining with us!')
+    return {'customer_name':o.get('customer_name',''),'feedback_done':bool(o.get('feedback')),'order_no':o['order_no'],'table_no':o['table_no'],'items':o['items'],'grand_total':o['grand_total'],'payment_method':o['payment_method'],'payment_status':o['payment_status'],'order_status':o['order_status'],'created_at':str(o['created_at'])}
+
+
+class FeedbackIn(BaseModel):
+    token:str; rating:int=Field(ge=1,le=5); message:str=''
+@router.post('/api/customer/orders/{order_no}/feedback')
+async def feedback(order_no:str,payload:FeedbackIn):
+    o=await db.orders.find_one({'order_no':order_no,'track_token':payload.token})
+    if not o: raise HTTPException(404,'Order not found')
+    await db.orders.update_one({'_id':o['_id']},{'$set':{'feedback':{'rating':payload.rating,'message':payload.message[:500],'at':datetime.now(timezone.utc)},'track_expires_at':datetime.now(timezone.utc)+timedelta(minutes=2)}})
+    return {'ok':True,'message':'Thank you for your feedback!'}

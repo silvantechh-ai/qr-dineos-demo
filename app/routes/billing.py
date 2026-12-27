@@ -2,7 +2,8 @@
 from fastapi import APIRouter,Depends,HTTPException,Form,Request
 from bson import ObjectId
 from datetime import datetime,timezone
-import hmac,hashlib,httpx
+import hmac,hashlib,httpx,secrets
+from datetime import timedelta
 from ..database import db
 from ..deps import require_role
 from ..config import settings
@@ -38,9 +39,10 @@ async def mark_all(request:Request,table_no:int,method:str=Form('cod')):
 async def close_table(table_no:int):
     pending=await db.orders.count_documents({'table_no':table_no,'payment_status':'pending','order_status':{'$nin':['completed','cancelled']}})
     if pending:raise HTTPException(400,f'{pending} order(s) payment pending. Collect payment first.')
-    await db.orders.update_many({'table_no':table_no,'order_status':{'$nin':['completed','cancelled']}},{'$set':{'order_status':'completed','completed_at':datetime.now(timezone.utc)}})
-    await db.tables.update_one({'table_no':table_no},{'$set':{'status':'free'}})
-    return {'ok':True,'message':f'Table {table_no} closed and free'}
+    now=datetime.now(timezone.utc)
+    await db.orders.update_many({'table_no':table_no,'order_status':{'$nin':['completed','cancelled']}},{'$set':{'order_status':'completed','completed_at':now,'track_expires_at':now+timedelta(minutes=30)}})
+    await db.tables.update_one({'table_no':table_no},{'$set':{'status':'free','qr_token':secrets.token_urlsafe(16),'closed_at':now}})
+    return {'ok':True,'message':f'Table {table_no} closed, QR session expired, table is fresh and free'}
 @admin.patch('/orders/{id}/cancel')
 async def cancel(request:Request,id:str,reason:str=Form(...)):
     user=await require_role('admin','cashier')(request);o=await db.orders.find_one({'_id':ObjectId(id)})

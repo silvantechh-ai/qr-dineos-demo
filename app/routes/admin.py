@@ -3,8 +3,8 @@ from fastapi import APIRouter,Depends,HTTPException,UploadFile,File,Form,Request
 from fastapi.responses import StreamingResponse
 from bson import ObjectId
 from datetime import datetime,timezone
-import io,secrets,qrcode
-from ..database import db
+import io,secrets,qrcode,base64
+from ..database import db,redis
 from ..deps import require_role
 from ..security import hash_password,new_totp_secret,totp_uri
 router=APIRouter(prefix='/api/admin',tags=['admin'],dependencies=[Depends(require_role('admin'))])
@@ -50,19 +50,23 @@ async def create_menu(name:str=Form(...),price:float=Form(...),category_id:str=F
         if image.content_type not in ('image/jpeg','image/png','image/webp'): raise HTTPException(400,'Only JPG/PNG/WEBP allowed')
         data=await image.read()
         if len(data)>2*1024*1024: raise HTTPException(400,'Image max 2MB')
-        import os; os.makedirs('static/uploads',exist_ok=True)
-        ext=image.filename.rsplit('.',1)[-1].lower(); fname=f"{secrets.token_hex(8)}.{ext}"
-        open(f'static/uploads/{fname}','wb').write(data); image_url=f'/static/uploads/{fname}'
+        image_url='data:'+image.content_type+';base64,'+base64.b64encode(data).decode()
     doc={'name':name.strip(),'price':price,'category_id':category_id,'description':description,'is_veg':is_veg,'is_available':is_available,'image_url':image_url,'created_at':datetime.now(timezone.utc)}
-    r=await db.menu_items.insert_one(doc); return {'id':str(r.inserted_id)}
+    r=await db.menu_items.insert_one(doc); await redis.delete('cache:menu'); return {'id':str(r.inserted_id),'image_url':image_url}
 @router.patch('/menu/{id}/availability')
 async def toggle_menu(id:str,is_available:bool=Form(...)):
     await db.menu_items.update_one({'_id':oid(id)},{'$set':{'is_available':is_available}}); return {'ok':True}
 @router.put('/menu/{id}')
-async def update_menu(id:str,name:str=Form(...),price:float=Form(...),category_id:str=Form(...),description:str=Form(''),is_veg:bool=Form(True)):
-    await db.menu_items.update_one({'_id':oid(id)},{'$set':{'name':name,'price':price,'category_id':category_id,'description':description,'is_veg':is_veg}}); return {'ok':True}
+async def update_menu(id:str,name:str=Form(...),price:float=Form(...),category_id:str=Form(...),description:str=Form(''),is_veg:bool=Form(True),is_available:bool=Form(True),image:UploadFile|None=File(None)):
+    upd={'name':name,'price':price,'category_id':category_id,'description':description,'is_veg':is_veg,'is_available':is_available}
+    if image and image.filename:
+        if image.content_type not in ('image/jpeg','image/png','image/webp'): raise HTTPException(400,'Only JPG/PNG/WEBP allowed')
+        data=await image.read()
+        if len(data)>2*1024*1024: raise HTTPException(400,'Image max 2MB')
+        upd['image_url']='data:'+image.content_type+';base64,'+base64.b64encode(data).decode()
+    await db.menu_items.update_one({'_id':oid(id)},{'$set':upd}); await redis.delete('cache:menu'); return {'ok':True}
 @router.delete('/menu/{id}')
-async def delete_menu(id:str): await db.menu_items.delete_one({'_id':oid(id)}); return {'ok':True}
+async def delete_menu(id:str): await db.menu_items.delete_one({'_id':oid(id)}); await redis.delete('cache:menu'); return {'ok':True}
 # Tables + QR
 @router.get('/tables')
 async def list_tables(): return [clean(x) async for x in db.tables.find().sort('table_no',1)]
@@ -106,3 +110,46 @@ async def reset_2fa(id:str):
     u=await db.users.find_one({'_id':oid(id)}); secret=new_totp_secret()
     await db.users.update_one({'_id':oid(id)},{'$set':{'totp_secret':secret}})
     return {'totp_secret':secret,'totp_uri':totp_uri(secret,u['username'])}
+
+
+# Strict Admin + Restaurant Profile
+@router.get('/profile')
+async def get_profile(request:Request):
+    user=await require_role('admin')(request)
+    me=await db.users.find_one({'username':user['username']},{'password_hash':0,'totp_secret':0}) or {}
+    rest=await db.restaurant.find_one({'_id':'main'}) or {'name':'QR DineOS Demo Restaurant','tagline':'Fresh and Hot','phone':'','whatsapp':'','email':'','address':'','gstin':'','fssai':'','opening_time':'09:00','closing_time':'23:00','gst_percent':5,'currency':'INR','upi_id':'','logo_url':''}
+    rest=dict(rest); rest['_id']='main'
+    return {'admin':clean(me),'restaurant':rest}
+@router.put('/profile')
+async def update_profile(request:Request,name:str=Form(''),email:str=Form(''),mobile:str=Form('')):
+    user=await require_role('admin')(request)
+    await db.users.update_one({'username':user['username']},{'$set':{'name':name.strip(),'email':email.strip().lower(),'mobile':mobile.strip()}})
+    await audit(user,'update_admin_profile'); return {'ok':True}
+@router.put('/restaurant')
+async def update_restaurant(request:Request,name:str=Form(...),tagline:str=Form(''),phone:str=Form(''),whatsapp:str=Form(''),email:str=Form(''),address:str=Form(''),gstin:str=Form(''),fssai:str=Form(''),opening_time:str=Form('09:00'),closing_time:str=Form('23:00'),gst_percent:float=Form(5),upi_id:str=Form(''),logo:UploadFile|None=File(None)):
+    user=await require_role('admin')(request)
+    doc={'name':name.strip(),'tagline':tagline,'phone':phone,'whatsapp':whatsapp,'email':email,'address':address,'gstin':gstin,'fssai':fssai,'opening_time':opening_time,'closing_time':closing_time,'gst_percent':gst_percent,'currency':'INR','upi_id':upi_id,'updated_at':datetime.now(timezone.utc)}
+    if logo and logo.filename:
+        if logo.content_type not in ('image/jpeg','image/png','image/webp'): raise HTTPException(400,'Logo JPG/PNG/WEBP only')
+        data=await logo.read()
+        if len(data)>1024*1024: raise HTTPException(400,'Logo max 1MB')
+        doc['logo_url']='data:'+logo.content_type+';base64,'+base64.b64encode(data).decode()
+    await db.restaurant.update_one({'_id':'main'},{'$set':doc},{'upsert':True})
+    await audit(user,'update_restaurant_profile',name); return {'ok':True}
+@router.put('/staff/{id}')
+async def update_staff(id:str,name:str=Form(''),email:str=Form(...),mobile:str=Form(''),role:str=Form(...),shift:str=Form('Day Shift'),is_active:bool=Form(True)):
+    if role not in ('kitchen','cashier','waiter','admin'): raise HTTPException(400,'Invalid role')
+    await db.users.update_one({'_id':oid(id)},{'$set':{'name':name,'email':email.lower(),'mobile':mobile,'role':role,'shift':shift,'is_active':is_active}})
+    return {'ok':True}
+@router.delete('/staff/{id}')
+async def delete_staff(request:Request,id:str):
+    user=await require_role('admin')(request)
+    target=await db.users.find_one({'_id':oid(id)})
+    if target and target['username']==user['username']: raise HTTPException(400,'You cannot delete your own admin account')
+    await db.users.delete_one({'_id':oid(id)}); return {'ok':True}
+@router.get('/orders/live')
+async def live_orders():
+    out=[]
+    async for o in db.orders.find({'order_status':{'$nin':['completed','cancelled']}}).sort('created_at',-1):
+        x=clean(o); x.pop('track_token',None); x['created_at']=str(o['created_at']); out.append(x)
+    return out
