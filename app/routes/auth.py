@@ -2,7 +2,8 @@ from fastapi import APIRouter,Request,Response,HTTPException,Form
 from fastapi.responses import RedirectResponse,JSONResponse
 from datetime import datetime,timezone
 from ..database import db,redis
-from ..security import verify_password,verify_totp
+from ..security import verify_password,verify_totp,hash_password
+from ..deps import current_user
 from ..services.session import create_session,destroy_session
 from ..config import settings
 import httpx,urllib.parse
@@ -30,7 +31,7 @@ async def login(request:Request,username:str=Form(...),password:str=Form(...),to
 async def logout(request:Request,role:str=Form('')):
     name=(role+'_session') if role in ('admin','kitchen','cashier','waiter') else 'session_id'
     await destroy_session(request.cookies.get(name))
-    resp=JSONResponse({'ok':True}); resp.delete_cookie(name,path='/'); return resp
+    resp=JSONResponse({'ok':True,'message':'Logged out successfully'}); resp.delete_cookie(name,path='/',httponly=True,secure=settings.ENV=='production',samesite='lax'); resp.delete_cookie('session_id',path='/',httponly=True,secure=settings.ENV=='production',samesite='lax'); return resp
 @router.get('/google')
 async def google_login():
     if not settings.GOOGLE_CLIENT_ID: raise HTTPException(503,'Google login not configured')
@@ -57,3 +58,27 @@ async def google_2fa(request:Request,pending:str=Form(...),totp_code:str=Form(..
     if not user or not (verify_totp(user['totp_secret'],totp_code) or (settings.DEMO_MODE and totp_code=='000000')): raise HTTPException(401,'Invalid 2FA code')
     await redis.delete(f'google_pending:{pending}')
     return await finish_login(user,request)
+
+@router.get('/me')
+async def me(request:Request,role:str=''):
+    user=await current_user(request,(role,) if role in ('admin','kitchen','cashier','waiter') else None)
+    u=await db.users.find_one({'username':user['username']},{'password_hash':0,'totp_secret':0}) or {}
+    u['_id']=str(u.get('_id','')); u['created_at']=str(u.get('created_at','')); u['last_login']=str(u.get('last_login',''))
+    rest=await db.restaurant.find_one({'_id':'main'}) or {}
+    rest=dict(rest); rest['_id']='main'; rest['updated_at']=str(rest.get('updated_at',''))
+    return {'user':u,'restaurant':rest,'session_role':user['role']}
+@router.put('/profile')
+async def update_my_profile(request:Request,role:str=Form(...),name:str=Form(''),email:str=Form(''),mobile:str=Form(''),shift:str=Form(''),designation:str=Form(''),address:str=Form('')):
+    user=await current_user(request,(role,))
+    upd={'name':name.strip(),'email':email.strip().lower(),'mobile':mobile.strip(),'designation':designation.strip(),'address':address.strip()}
+    if shift: upd['shift']=shift
+    await db.users.update_one({'username':user['username']},{'$set':upd})
+    return {'ok':True,'message':'Profile saved successfully'}
+@router.post('/change-password')
+async def change_password(request:Request,role:str=Form(...),current_password:str=Form(...),new_password:str=Form(...)):
+    user=await current_user(request,(role,))
+    u=await db.users.find_one({'username':user['username']})
+    if not u or not verify_password(current_password,u['password_hash']): raise HTTPException(400,'Current password is wrong')
+    if len(new_password)<8: raise HTTPException(400,'New password minimum 8 characters')
+    await db.users.update_one({'_id':u['_id']},{'$set':{'password_hash':hash_password(new_password)}})
+    return {'ok':True,'message':'Password changed successfully'}

@@ -55,8 +55,30 @@ main{padding:20px;max-width:1600px;margin:auto}
 <div class=modal id=newModal><div class=panel><div style=font-size:58px>🔔</div><h2>New Order!</h2><div id=newBody></div><br>
 <button class=orange style=width:100%;padding:14px onclick="closeModal('newModal')">View Order</button></div></div>
 
-<div class=modal id=profileModal><div class=panel><div class=avatar>👨‍🍳</div><h2 id=pName>Kitchen</h2><div class=profile id=pBody></div><br>
+<div class=modal id=profileModal><div class=panel style="width:min(620px,100%);max-height:92vh;overflow:auto;text-align:left">
+<style>.kprof label{display:block;color:#94a3b8;font-size:13px;margin:12px 0 5px}.kprof input,.kprof textarea,.kprof select{width:100%;padding:12px;border-radius:12px;border:1px solid #333c55;background:#10141f;color:#fff}
+#logoutOverlay{position:fixed;inset:0;background:#05070bd9;z-index:999;display:none;place-items:center;text-align:center;padding:20px}#logoutOverlay.on{display:grid}
+.spin{width:64px;height:64px;border:7px solid #ffffff33;border-top-color:#f97316;border-radius:50%;margin:0 auto 18px;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}</style>
+<div style=text-align:center><div class=avatar>👨‍🍳</div><h2 id=pName>Kitchen Profile</h2><p class=muted id=pSub>Kitchen Staff</p></div>
+<form class=kprof onsubmit=saveKitchenProfile(event)>
+<label>Username</label><input id=kUsername disabled>
+<label>Full Name</label><input name=name id=kName>
+<label>Designation</label><input name=designation id=kDesignation placeholder="Head Chef / Kitchen Staff">
+<label>Email</label><input name=email id=kEmail type=email>
+<label>Mobile / WhatsApp</label><input name=mobile id=kMobile>
+<label>Shift</label><select name=shift id=kShift><option>Day Shift</option><option>Morning Shift</option><option>Evening Shift</option><option>Night Shift</option></select>
+<label>Address</label><textarea name=address id=kAddress></textarea>
+<label>Role</label><input id=kRole disabled><label>Status</label><input id=kStatus disabled>
+<label>Restaurant</label><input id=kRestaurant disabled><br>
+<button class=green style=width:100%;padding:14px>Save Kitchen Profile</button></form>
+<form class=kprof onsubmit=changeKitchenPassword(event)><h3>🔐 Change Password</h3>
+<label>Current Password</label><input name=current_password type=password required>
+<label>New Password</label><input name=new_password type=password minlength=8 required>
+<label>Confirm New Password</label><input id=kConfirmPass type=password minlength=8 required><br>
+<button class=btn style=width:100%;padding:14px>Change Password</button></form><br>
+<button class=red style=width:100%;padding:14px onclick=logoutKitchen()>Logout Kitchen</button><br><br>
 <button class=orange style=width:100%;padding:14px onclick="closeModal('profileModal')">Close</button></div></div>
+<div id=logoutOverlay><div><div class=spin></div><h2>Logging out…</h2><p>Thank you! Please wait, securely closing your Kitchen session.</p></div></div>
 <div id=toast></div>
 <script>
 const $=id=>document.getElementById(id);let known=new Set(),first=true,sound=false,latestNew=null;
@@ -107,11 +129,23 @@ async function toggleFood(id,val){let f=new FormData();f.append('is_available',v
 function showNew(){if(latestNew)$('newModal').classList.add('on');else toast('No new order popup')}
 function closeModal(id){$(id).classList.remove('on')}
 async function openProfile(){
- let p=await (await fetch('/api/kitchen/profile')).json();$('pName').textContent=p.name;
- $('pBody').innerHTML=[['Username',p.username],['Role',p.role],['Email',p.email||'Not added'],['Mobile',p.mobile||'Not added'],['Shift',p.shift],['Status',p.status]]
- .map(x=>`<div><span class=muted>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('');
  $('profileModal').classList.add('on');
+ try{let d=await (await fetch('/api/auth/me?role=kitchen')).json();let p=d.user||{},r=d.restaurant||{};
+ $('pName').textContent=p.name||p.username||'Kitchen Profile';$('pSub').textContent=(p.designation||'Kitchen Staff')+' • '+(r.name||'QR DineOS');
+ $('kUsername').value=p.username||'';$('kName').value=p.name||'';$('kDesignation').value=p.designation||'';
+ $('kEmail').value=p.email||'';$('kMobile').value=p.mobile||'';$('kShift').value=p.shift||'Day Shift';
+ $('kAddress').value=p.address||'';$('kRole').value=p.role||'kitchen';
+ $('kStatus').value=p.is_active===false?'Disabled':'Active';$('kRestaurant').value=r.name||'';
+ }catch(e){toast('Profile loading failed, try again')}
 }
+async function saveKitchenProfile(e){e.preventDefault();let f=new FormData(e.target);f.append('role','kitchen');
+ let r=await fetch('/api/auth/profile',{method:'PUT',body:f});let d=await r.json();toast(d.message||d.detail||'Saved');openProfile();init()}
+async function changeKitchenPassword(e){e.preventDefault();if(e.target.new_password.value!=$('kConfirmPass').value)return toast('New passwords do not match');
+ let f=new FormData(e.target);f.append('role','kitchen');let r=await fetch('/api/auth/change-password',{method:'POST',body:f});let d=await r.json();toast(d.message||d.detail||'Done');e.target.reset()}
+async function logoutKitchen(){let o=$('logoutOverlay');if(o)o.classList.add('on');
+ try{let f=new FormData();f.append('role','kitchen');
+ await Promise.race([fetch('/api/auth/logout',{method:'POST',body:f,keepalive:true}),new Promise(r=>setTimeout(r,4000))])}catch(e){}
+ location.replace('/kitchen/login')}
 async function init(){let p=await (await fetch('/api/kitchen/profile')).json();$('who').textContent=p.username+' • '+p.shift+' • Auto-refresh 3 seconds';loadOrders();loadFoods()}
 init();setInterval(loadOrders,3000);
 </script></body></html>

@@ -121,14 +121,14 @@ async def get_profile(request:Request):
     rest=dict(rest); rest['_id']='main'
     return {'admin':clean(me),'restaurant':rest}
 @router.put('/profile')
-async def update_profile(request:Request,name:str=Form(''),email:str=Form(''),mobile:str=Form('')):
+async def update_profile(request:Request,name:str=Form(''),email:str=Form(''),mobile:str=Form(''),designation:str=Form(''),address:str=Form(''),shift:str=Form('')):
     user=await require_role('admin')(request)
-    await db.users.update_one({'username':user['username']},{'$set':{'name':name.strip(),'email':email.strip().lower(),'mobile':mobile.strip()}})
+    await db.users.update_one({'username':user['username']},{'$set':{'name':name.strip(),'email':email.strip().lower(),'mobile':mobile.strip(),'designation':designation.strip(),'address':address.strip(),'shift':shift.strip()}})
     await audit(user,'update_admin_profile'); return {'ok':True}
 @router.put('/restaurant')
-async def update_restaurant(request:Request,name:str=Form(...),tagline:str=Form(''),phone:str=Form(''),whatsapp:str=Form(''),email:str=Form(''),address:str=Form(''),gstin:str=Form(''),fssai:str=Form(''),opening_time:str=Form('09:00'),closing_time:str=Form('23:00'),gst_percent:float=Form(5),upi_id:str=Form(''),logo:UploadFile|None=File(None)):
+async def update_restaurant(request:Request,name:str=Form(...),tagline:str=Form(''),phone:str=Form(''),whatsapp:str=Form(''),email:str=Form(''),address:str=Form(''),gstin:str=Form(''),fssai:str=Form(''),opening_time:str=Form('09:00'),closing_time:str=Form('23:00'),gst_percent:float=Form(5),upi_id:str=Form(''),website:str=Form(''),city:str=Form(''),state:str=Form(''),pincode:str=Form(''),cuisine:str=Form(''),cover_url:str=Form(''),instagram:str=Form(''),facebook:str=Form(''),delivery_charge:float=Form(0),packing_charge:float=Form(0),min_order:float=Form(0),logo:UploadFile|None=File(None)):
     user=await require_role('admin')(request)
-    doc={'name':name.strip(),'tagline':tagline,'phone':phone,'whatsapp':whatsapp,'email':email,'address':address,'gstin':gstin,'fssai':fssai,'opening_time':opening_time,'closing_time':closing_time,'gst_percent':gst_percent,'currency':'INR','upi_id':upi_id,'updated_at':datetime.now(timezone.utc)}
+    doc={'name':name.strip(),'tagline':tagline,'phone':phone,'whatsapp':whatsapp,'email':email,'address':address,'gstin':gstin,'fssai':fssai,'opening_time':opening_time,'closing_time':closing_time,'gst_percent':gst_percent,'currency':'INR','upi_id':upi_id,'website':website,'city':city,'state':state,'pincode':pincode,'cuisine':cuisine,'cover_url':cover_url,'instagram':instagram,'facebook':facebook,'delivery_charge':delivery_charge,'packing_charge':packing_charge,'min_order':min_order,'updated_at':datetime.now(timezone.utc)}
     if logo and logo.filename:
         if logo.content_type not in ('image/jpeg','image/png','image/webp'): raise HTTPException(400,'Logo JPG/PNG/WEBP only')
         data=await logo.read()
