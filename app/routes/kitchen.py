@@ -1,8 +1,26 @@
 from fastapi import APIRouter,Depends,HTTPException,Form,Request
 from bson import ObjectId
-from datetime import datetime,timezone
+from datetime import datetime,timezone,timedelta
 from ..database import db,redis
 from ..deps import require_role
+
+from zoneinfo import ZoneInfo
+IST=ZoneInfo('Asia/Kolkata')
+def _parse_hm(v,default):
+    try:
+        h,m=str(v).split(':')[:2]; return int(h),int(m)
+    except Exception: return default
+async def _business_window():
+    rest=await db.restaurant.find_one({'_id':'main'}) or {}
+    oh,om=_parse_hm(rest.get('opening_time','09:00'),(9,0))
+    ch,cm=_parse_hm(rest.get('closing_time','23:00'),(23,0))
+    now=datetime.now(IST)
+    start=now.replace(hour=oh,minute=om,second=0,microsecond=0)
+    if now<start: start-=timedelta(days=1)
+    end=start.replace(hour=ch,minute=cm)
+    if end<=start: end+=timedelta(days=1)
+    return start,end,rest.get('opening_time','09:00'),rest.get('closing_time','23:00')
+
 router=APIRouter(prefix='/api/kitchen',tags=['kitchen'],dependencies=[Depends(require_role('kitchen'))])
 # Kitchen sees ONLY cooking data: no bill total, no customer mobile, no payment info
 def safe(o):
@@ -28,7 +46,7 @@ async def update_status(request:Request,id:str,status:str=Form(...)):
     if status not in ALLOWED.get(o['order_status'],[]):
         raise HTTPException(400,f"Cannot move {o['order_status']} -> {status}")
     user=await require_role('kitchen')(request)
-    await db.orders.update_one({'_id':oid},{'$set':{'order_status':status},'$push':{'status_history':{'status':status,'by':user['username'],'at':datetime.now(timezone.utc)}}})
+    await db.orders.update_one({'_id':oid},{'$set':{'order_status':status,**({'served_at':datetime.now(timezone.utc)} if status=='served' else {})},'$push':{'status_history':{'status':status,'by':user['username'],'at':datetime.now(timezone.utc)}}})
     return {'ok':True,'order_no':o['order_no'],'table_no':o['table_no'],'status':status}
 @router.get('/menu')
 async def kitchen_menu():
@@ -43,8 +61,12 @@ async def sold_out(id:str,is_available:bool=Form(...)):
     return {'ok':True}
 @router.get('/summary')
 async def summary():
-    today=datetime.now(timezone.utc).replace(hour=0,minute=0,second=0,microsecond=0)
+    start,end,opening,closing=await _business_window()
+    su,eu=start.astimezone(timezone.utc),end.astimezone(timezone.utc)
+    q={'order_status':'served','$or':[{'served_at':{'$gte':su,'$lt':eu}},{'served_at':{'$exists':False},'created_at':{'$gte':su,'$lt':eu}}]}
+    served=[o async for o in db.orders.find(q)]
     return {'placed':await db.orders.count_documents({'order_status':'placed'}),
     'preparing':await db.orders.count_documents({'order_status':'preparing'}),
     'ready':await db.orders.count_documents({'order_status':'ready'}),
-    'served_today':await db.orders.count_documents({'order_status':'served','created_at':{'$gte':today}})}
+    'served_today':len(served),'served_items':sum(i.get('qty',0) for o in served for i in o.get('items',[])),
+    'business_date':str(start.date()),'opening_time':opening,'closing_time':closing,'timezone':'Asia/Kolkata (IST)'}

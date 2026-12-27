@@ -160,7 +160,11 @@ table{width:100% !important}
 <button class=danger style=width:100% onclick=logout()>Logout Admin</button></div>
 </div></section>
 <section class=page id=p-coupons><div class=head><h3>Coupons</h3><button onclick=openModal('mCoupon')">+ Add Coupon</button></div><div id=couponList></div></section>
-<section class=page id=p-reports><div class=head><h3>Sales Report</h3><select id=days onchange=loadReports() style=width:140px><option value=1>Today</option><option value=7 selected>7 Days</option><option value=30>30 Days</option></select></div><div id=report></div></section>
+<section class=page id=p-reports><div class=head><h3>Sales Report (IST)</h3></div>
+<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:14px 0">
+<button onclick="loadReports(1)">Today</button><button onclick="loadReports(7)">Weekly (7 Days)</button><button onclick="loadReports(30)">Last 30 Days</button>
+<label>From<input type=date id=repFrom></label><label>To<input type=date id=repTo></label>
+<button onclick="loadReports(0)">Custom Apply</button></div><div id=report></div></section>
 <section class=page id=p-feedback><div class=head><h3>Customer Feedback</h3></div><p id=avg></p><div id=feedbackList></div></section>
 </main></div>
 
@@ -168,7 +172,18 @@ table{width:100% !important}
 <div id=toasts></div>
 
 <div class=modal id=mCat><form class=box onsubmit="submitForm(event,'/api/admin/categories','mCat')"><h3>Add Category</h3><input name=name placeholder="Category name" required><button>Add</button> <button type=button class=ghost onclick=closeModal('mCat')>Cancel</button></form></div>
-<div class=modal id=mMenu><form class=box enctype=multipart/form-data onsubmit="submitForm(event,'/api/admin/menu','mMenu')"><h3>Add Menu Item</h3><input name=name placeholder="Item name" required><input name=price type=number step=0.01 placeholder=Price required><select name=category_id id=catSelect></select><textarea name=description placeholder=Description></textarea><label><input type=checkbox name=is_veg checked style=width:auto> Veg</label><input type=file name=image accept=".jpg,.jpeg,.png,.webp"><br><button>Add Item</button> <button type=button class=ghost onclick=closeModal('mMenu')>Cancel</button></form></div>
+<div class=modal id=mMenu><form class=box enctype=multipart/form-data onsubmit="submitForm(event,'/api/admin/menu','mMenu')" style="max-height:92vh;overflow:auto">
+<h3>Add Menu Item</h3>
+<label>Item Name *</label><input name=name placeholder="e.g. Chicken Dum Biryani" required>
+<label>Category *</label><select name=category_id id=catSelect required></select>
+<label>Price (₹) *</label><input name=price type=number step=0.01 min=1 placeholder="Price" required>
+<label>Veg / Non-Veg *</label><select name=is_veg required><option value=true>🟢 Veg</option><option value=false>🔴 Non-Veg</option></select>
+<label>Status *</label><select name=is_available required><option value=true>Available</option><option value=false>Sold Out / Inactive</option></select>
+<label>Description</label><textarea name=description placeholder="Taste, quantity, serves..."></textarea>
+<label>Item Photo (JPG/PNG/WEBP, max 2MB)</label>
+<img id=addImgPreview style="display:none;width:100%;height:190px;object-fit:cover;border-radius:14px;margin:8px 0">
+<input type=file name=image accept=".jpg,.jpeg,.png,.webp" onchange="previewImg(this,'addImgPreview')"><br>
+<button style="width:100%">Add Item</button> <button type=button class=ghost onclick=closeModal('mMenu')>Cancel</button></form></div>
 <div class=modal id=mTables><form class=box onsubmit="submitForm(event,'/api/admin/tables/generate','mTables')"><h3>Generate Tables</h3><input name=count type=number placeholder="How many tables? e.g. 20" required><button>Generate</button> <button type=button class=ghost onclick=closeModal('mTables')>Cancel</button></form></div>
 <div class=modal id=mStaff><form class=box onsubmit="submitStaff(event)"><h3>Create Staff + 2FA</h3><input name=username placeholder=Username required><input name=email type=email placeholder=Email required><input name=password type=password placeholder="Temporary password" required><select name=role><option>kitchen</option><option>cashier</option><option>waiter</option><option>admin</option></select><p id=staffMsg></p><button>Create</button> <button type=button class=ghost onclick=closeModal('mStaff')>Cancel</button></form></div>
 <div class=modal id=mCoupon><form class=box onsubmit="submitForm(event,'/api/admin/coupons','mCoupon')"><h3>Add Coupon</h3><input name=code placeholder="Code e.g. FIRST10" required><input name=percent type=number placeholder="Percent off" required><input name=min_amount type=number placeholder="Minimum amount"><button>Add</button> <button type=button class=ghost onclick=closeModal('mCoupon')>Cancel</button></form></div>
@@ -253,7 +268,7 @@ ${rows.map(o=>`<tr><td><b>${esc(o.order_no)}</b></td><td>${o.table_no}</td><td>$
 <td><span class="pill ${o.order_status||o.status}">${o.order_status||o.status||'placed'}</span></td>
 <td><span class="pill ${o.payment_status}">${o.payment_method} / ${o.payment_status}</span></td></tr>`).join('')}</table>`:'<div class=card>No live orders</div>'}
 function renderMenu(q){let m=D.menu.filter(x=>x.name.toLowerCase().includes(q.toLowerCase()));
-menuList.innerHTML=`<table><tr><th>Item</th><th>Price</th><th>Status</th><th>Actions</th></tr>${m.map(x=>`<tr><td>${x.image_url?`<img src="${x.image_url}" style="width:54px;height:54px;object-fit:cover;border-radius:12px;vertical-align:middle"> `:''}${x.is_veg?'🟢':'🔴'} <b>${esc(x.name)}</b><br><small class=muted>${esc(x.description||'')}</small></td><td>₹${x.price}</td>
+menuList.innerHTML=`<table><tr><th>Item</th><th>Price</th><th>Status</th><th>Actions</th></tr>${m.map(x=>`<tr><td>${x.image_url?`<img src="${x.image_url}" style="width:54px;height:54px;object-fit:cover;border-radius:12px;vertical-align:middle"> `:`<span style="display:inline-grid;place-items:center;width:54px;height:54px;border-radius:12px;background:#262d40;vertical-align:middle">🍽️</span> `}${x.is_veg?'🟢':'🔴'} <b>${esc(x.name)}</b><br><small class=muted>${esc(x.description||'')}</small></td><td>₹${x.price}</td>
 <td><span class="pill ${x.is_available?'paid':'pending'}">${x.is_available?'Available':'Sold Out'}</span></td>
 <td><button onclick="editMenu('${x._id}')">Edit</button> <button class=ghost onclick="toggleItem('${x._id}',${!x.is_available})">${x.is_available?'Sold Out':'Available'}</button> <button class=danger onclick="confirmDel('/api/admin/menu/${x._id}')">Delete</button></td></tr>`).join('')}</table>`}
 async function loadReports(){let d=await api('/api/admin/reports/sales?days='+days.value);

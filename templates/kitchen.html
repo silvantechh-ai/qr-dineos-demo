@@ -155,4 +155,18 @@ async function logoutKitchen(){let o=$('logoutOverlay');if(o)o.classList.add('on
  location.replace('/kitchen/login')}
 async function init(){let p=await (await fetch('/api/kitchen/profile')).json();$('who').textContent=p.username+' • '+p.shift+' • Auto-refresh 3 seconds';loadOrders();loadFoods()}
 init();setInterval(loadOrders,3000);
+</script><script>
+(function(){
+ let box=document.createElement('div');box.id='servedIstBox';
+ box.style.cssText='margin:16px;padding:18px;border-radius:18px;background:linear-gradient(135deg,#14532d,#052e16);display:flex;gap:18px;flex-wrap:wrap;align-items:center';
+ box.innerHTML='<div style="font-size:34px">✅</div><div><div style="font-size:26px;font-weight:900" id=servedIstCount>0 served today</div><div id=servedIstMeta style="color:#bbf7d0">Loading IST business day...</div></div>';
+ let foods=document.getElementById('foods');
+ if(foods&&foods.parentNode&&foods.parentNode.parentNode) foods.parentNode.parentNode.insertBefore(box,foods.parentNode);
+ else document.body.prepend(box);
+ async function loadServedIst(){try{let r=await fetch('/api/kitchen/summary');let d=await r.json();
+  document.getElementById('servedIstCount').textContent=d.served_today+' orders served today · '+d.served_items+' items';
+  document.getElementById('servedIstMeta').textContent='Business date '+d.business_date+' · Opening '+d.opening_time+' · Closing '+d.closing_time+' · India time IST';
+ }catch(e){}}
+ loadServedIst();setInterval(loadServedIst,5000);
+})();
 </script></body></html>

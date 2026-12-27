@@ -55,7 +55,7 @@ async def create_menu(name:str=Form(...),price:float=Form(...),category_id:str=F
     r=await db.menu_items.insert_one(doc); await redis.delete('cache:menu'); return {'id':str(r.inserted_id),'image_url':image_url}
 @router.patch('/menu/{id}/availability')
 async def toggle_menu(id:str,is_available:bool=Form(...)):
-    await db.menu_items.update_one({'_id':oid(id)},{'$set':{'is_available':is_available}}); return {'ok':True}
+    await db.menu_items.update_one({'_id':oid(id)},{'$set':{'is_available':is_available}}); await redis.delete('cache:menu'); return {'ok':True}
 @router.put('/menu/{id}')
 async def update_menu(id:str,name:str=Form(...),price:float=Form(...),category_id:str=Form(...),description:str=Form(''),is_veg:bool=Form(True),is_available:bool=Form(True),image:UploadFile|None=File(None)):
     upd={'name':name,'price':price,'category_id':category_id,'description':description,'is_veg':is_veg,'is_available':is_available}

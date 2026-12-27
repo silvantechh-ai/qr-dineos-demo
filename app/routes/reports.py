@@ -4,18 +4,59 @@ from datetime import datetime,timezone,timedelta
 from collections import Counter
 from ..database import db
 from ..deps import require_role
+
+from zoneinfo import ZoneInfo
+IST=ZoneInfo('Asia/Kolkata')
+def _parse_hm(v,default):
+    try:
+        h,m=str(v).split(':')[:2]; return int(h),int(m)
+    except Exception: return default
+async def _business_window():
+    rest=await db.restaurant.find_one({'_id':'main'}) or {}
+    oh,om=_parse_hm(rest.get('opening_time','09:00'),(9,0))
+    ch,cm=_parse_hm(rest.get('closing_time','23:00'),(23,0))
+    now=datetime.now(IST)
+    start=now.replace(hour=oh,minute=om,second=0,microsecond=0)
+    if now<start: start-=timedelta(days=1)
+    end=start.replace(hour=ch,minute=cm)
+    if end<=start: end+=timedelta(days=1)
+    return start,end,rest.get('opening_time','09:00'),rest.get('closing_time','23:00')
+
 router=APIRouter(prefix='/api/admin',tags=['reports'],dependencies=[Depends(require_role('admin'))])
 @router.get('/reports/sales')
-async def sales(days:int=7):
-    start=datetime.now(timezone.utc)-timedelta(days=days)
-    orders=[o async for o in db.orders.find({'created_at':{'$gte':start},'payment_status':'paid'})]
+async def sales(days:int=1,start_date:str='',end_date:str=''):
+    bstart,bend,opening,closing=await _business_window()
+    if start_date and end_date:
+        sd=datetime.strptime(start_date,'%Y-%m-%d').replace(tzinfo=IST)
+        ed=datetime.strptime(end_date,'%Y-%m-%d').replace(tzinfo=IST)
+        oh,om=_parse_hm(opening,(9,0)); ch,cm=_parse_hm(closing,(23,0))
+        start=sd.replace(hour=oh,minute=om); end=ed.replace(hour=ch,minute=cm)
+        if end<=ed.replace(hour=oh,minute=om): end+=timedelta(days=1)
+        label=f'Custom {start_date} to {end_date}'
+    elif days==1:
+        start,end,label=bstart,bend,'Today (business day)'
+    elif days==7:
+        start,end,label=bstart-timedelta(days=6),bend,'Last 7 days'
+    elif days==30:
+        start,end,label=bstart-timedelta(days=29),bend,'Last 30 days'
+    else:
+        start,end,label=bstart-timedelta(days=max(days-1,0)),bend,f'Last {days} days'
+    su,eu=start.astimezone(timezone.utc),end.astimezone(timezone.utc)
+    allpaid=[o async for o in db.orders.find({'payment_status':'paid'})]
+    def when(o):
+        t=o.get('paid_at') or o.get('created_at')
+        return t.replace(tzinfo=timezone.utc) if t and t.tzinfo is None else t
+    orders=[o for o in allpaid if when(o) and su<=when(o)<eu]
     items=Counter();revenue=Counter()
     for o in orders:
-        for i in o['items']:items[i['name']]+=i['qty'];revenue[i['name']]+=i['line_total']
-    return {'days':days,'total_sales':round(sum(o['grand_total'] for o in orders),2),'paid_orders':len(orders),
+        for i in o.get('items',[]):items[i['name']]+=i['qty'];revenue[i['name']]+=i['line_total']
+    return {'days':days,'label':label,'from_ist':start.strftime('%d %b %Y %I:%M %p'),'to_ist':end.strftime('%d %b %Y %I:%M %p'),
+    'opening_time':opening,'closing_time':closing,'timezone':'Asia/Kolkata (IST)',
+    'total_sales':round(sum(o['grand_total'] for o in orders),2),'paid_orders':len(orders),
     'cod_sales':round(sum(o['grand_total'] for o in orders if o.get('paid_method') in ('cod','upi_counter','card_counter')),2),
     'online_sales':round(sum(o['grand_total'] for o in orders if o.get('paid_method')=='online'),2),
-    'cancelled_orders':await db.orders.count_documents({'created_at':{'$gte':start},'order_status':'cancelled'}),
+    'pending_orders':await db.orders.count_documents({'payment_status':'pending','order_status':{'$nin':['cancelled','completed']}}),
+    'cancelled_orders':await db.orders.count_documents({'created_at':{'$gte':su,'$lt':eu},'order_status':'cancelled'}),
     'top_items':[{'name':k,'qty':v,'revenue':round(revenue[k],2)} for k,v in items.most_common(10)]}
 @router.get('/audit-logs')
 async def audit_logs():
