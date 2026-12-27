@@ -1,4 +1,84 @@
-<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><title>QR Print</title><style>body{font-family:Arial}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.card{border:2px dashed #999;border-radius:20px;padding:20px;text-align:center;page-break-inside:avoid}.card img{width:220px;height:220px}@media print{button{display:none}}</style></head>
+<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><title>QR Print</title><style>body{font-family:Arial}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.card{border:2px dashed #999;border-radius:20px;padding:20px;text-align:center;page-break-inside:avoid}.card img{width:220px;height:220px}@media print{button{display:none}}</style>
+<style id="dineosAll">
+:root{--pri:#0f766e;--pri2:#115e59;--acc:#f59e0b;--bg:#f4f6f8;--ink:#17202b;--mut:#6b7686;--line:#e3e8ef}
+body{background:var(--bg)!important;color:var(--ink)!important}
+.top,.topbar,header{position:sticky!important;top:14px!important;z-index:40!important;background:#fff!important}
+.dTopSearch{flex:1;max-width:420px;margin:0 14px}
+.dPill{display:inline-flex;align-items:center;gap:8px;background:#e6f4f2;color:#115e59;border:1px solid #bfe3de;padding:9px 14px;border-radius:999px;font-weight:800;font-size:13px;white-space:nowrap}
+.dPill.warn{background:#fff7ed;color:#9a3412;border-color:#fed7aa}
+.dFilters{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.dFilters button{background:#fff!important;color:#3d4757!important;border:1px solid var(--line)!important;padding:8px 14px!important}
+.dFilters button.on{background:var(--pri)!important;color:#fff!important;border-color:var(--pri)!important}
+.dGrid2{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin:16px 0}
+@media(max-width:900px){.dGrid2{grid-template-columns:1fr}.dTopSearch{display:none}}
+.dCard{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 1px 3px #0f172a0d}
+.dCard h3{margin:0 0 6px;font-size:19px}.dCard p{color:var(--mut);margin:0 0 14px}
+.dQuick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dQuick a{border:1px solid var(--line);border-radius:14px;padding:14px;color:var(--ink);text-decoration:none;font-weight:750;background:#fff}
+.dQuick a:hover{border-color:#99d5cd;background:#f0fdfa}
+.dGreet{font-size:28px;font-weight:900;letter-spacing:-.03em;margin:4px 0}
+.tabs,.chips{display:flex!important;gap:8px!important;flex-wrap:wrap!important;margin:14px 0!important}
+.tabs button,.chips button,.tab,.chip{background:#fff!important;color:#3d4757!important;border:1px solid var(--line)!important;border-radius:999px!important;padding:8px 15px!important}
+.tabs button.active,.chips button.active,.tab.active,.chip.active{background:var(--pri)!important;color:#fff!important}
+.modal .box{max-width:640px!important;width:min(94vw,640px)!important;max-height:92vh!important;overflow:auto!important}
+.modal input,.modal select,.modal textarea{width:100%!important;margin:6px 0 12px!important}
+table{width:100%!important}
+td img,.thumb img{border-radius:12px!important}
+.card img{max-width:100%}
+/* customer */
+.item,.foodItem,.menuItem{background:#fff!important;border:1px solid var(--line)!important;border-radius:18px!important;padding:14px!important;box-shadow:0 1px 3px #0f172a0d!important}
+#cartBar,.cartBar,.checkoutBar{position:sticky!important;bottom:14px!important;background:var(--pri)!important;color:#fff!important;border-radius:16px!important;padding:16px!important;box-shadow:0 16px 36px #0f766e44!important;z-index:50!important}
+/* login split */
+@media(min-width:1000px){
+ body.dLogin{background:linear-gradient(90deg,#0f766e 0 46%,#f4f6f8 46% 100%)!important}
+ body.dLogin::before{content:"🍽️ QR DineOS\A\A Scan. Order. Served.\A\A Permanent table QR • Live kitchen • Billing & reports";white-space:pre-line;position:fixed;left:6vw;top:24vh;width:34vw;color:#fff;font-size:34px;font-weight:900;line-height:1.35;z-index:0}
+ body.dLogin form,body.dLogin .card,body.dLogin .login{position:relative;z-index:1;margin-left:52vw!important}
+}
+</style>
+<script id="dineosAllJs">
+(function(){
+function txt(e){return (e.textContent||'').trim()}
+function go(hash){location.hash=hash;setTimeout(run,300)}
+window.dGo=go;
+function topbar(){
+ let t=document.querySelector('.top,.topbar,header'); if(!t||t.dataset.dtop)return; t.dataset.dtop=1;
+ if(location.pathname.includes('/admin')){
+   let s=document.createElement('input');s.className='dTopSearch';s.placeholder='Search order, table, item…';
+   s.oninput=()=>{let q=s.value.toLowerCase();document.querySelectorAll('tbody tr,.card,.order,.food').forEach(e=>{e.style.display=txt(e).toLowerCase().includes(q)?'':'none'})};
+   let online=document.createElement('span');online.className='dPill';online.innerHTML='● Online · Accepting orders';
+   let nw=document.createElement('a');nw.className='dPill warn';nw.href='#/live-orders';nw.textContent='⚡ Live orders';
+   t.insertBefore(s,t.children[1]||null); t.appendChild(online); t.appendChild(nw);
+ }
+}
+function dashboard(){
+ if(!location.pathname.includes('/admin'))return;
+ if(!/dashboard|^#?\/?$/.test(location.hash))return;
+ let main=document.querySelector('main,.main,#main,#content,.content')||document.body;
+ if(document.querySelector('#dDash'))return;
+ let h=new Date().getHours(),g=h<12?'Good morning':h<17?'Good afternoon':'Good evening';
+ let d=document.createElement('div');d.id='dDash';
+ d.innerHTML=`<div class="dGreet">${g} 👋</div><div style="color:#6b7686">Here is what is happening in your restaurant today.</div>
+ <div class="dFilters">${['Today','Last 7 days','Last 30 days','Custom'].map((x,i)=>`<button class="${i==0?'on':''}" onclick="this.parentNode.querySelectorAll('button').forEach(b=>b.classList.remove('on'));this.classList.add('on')">${x}</button>`).join('')}</div>
+ <div class="dGrid2"><div class="dCard"><h3>Needs your attention</h3><p>New, preparing and ready orders appear in Live Orders. Kitchen updates sync instantly.</p><button onclick="dGo('#/live-orders')">Open live orders</button> <button class="ghost" onclick="dGo('#/billing')">Open billing</button></div>
+ <div class="dCard"><h3>Quick actions</h3><div class="dQuick">
+ <a href="#/live-orders">🔔 Pending orders</a><a href="#/menu">＋ Add food item</a>
+ <a href="#/tables">▦ Tables & QR</a><a href="#/offers">% Create offer</a>
+ <a href="#/reports">▤ View reports</a><a href="/kitchen">▦ Kitchen board</a>
+ </div></div></div>`;
+ // insert after topbar
+ let t=document.querySelector('.top,.topbar,header');
+ if(t&&t.parentNode) t.parentNode.insertBefore(d,t.nextSibling); else main.prepend(d);
+}
+function login(){if(location.pathname.includes('login'))document.body.classList.add('dLogin')}
+function labels(){
+ const map={'Menu':'Menu Management','Categories':'Food Categories','Tables & QR':'Tables & QR','Billing':'Billing & Payments','Reports':'Reports & Analytics','Offers':'Offers & Coupons','Feedback':'Feedback & Reviews','Staff':'Staff & Permissions','Profile':'Account Settings'};
+ document.querySelectorAll('#nav a').forEach(a=>{let t=txt(a);Object.keys(map).forEach(k=>{if(t.endsWith(k)&&!t.includes(map[k]))a.innerHTML=a.innerHTML.replace(k,map[k])})});
+}
+function run(){topbar();dashboard();login();labels();}
+document.addEventListener('DOMContentLoaded',()=>{run();setInterval(run,1500);window.addEventListener('hashchange',()=>setTimeout(run,350));});
+})();
+</script>
+</head>
 <body><h1>Table QR Print Sheet</h1><button onclick=window.print()>Print All QR</button><div class=grid id=grid></div><script>
 fetch('/api/admin/tables').then(r=>r.json()).then(t=>grid.innerHTML=t.map(x=>`<div class=card><h2>TABLE ${x.table_no}</h2><img src="/api/admin/tables/${x._id}/qr.png"><p>Scan to Order</p></div>`).join(''));
 </script></body></html>
