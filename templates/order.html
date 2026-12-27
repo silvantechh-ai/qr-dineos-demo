@@ -24,7 +24,12 @@ async function load(){
  <div class=line><b>Total</b><b>₹${d.grand_total}</b></div>
  <p class=muted>Payment: ${d.payment_method.toUpperCase()} • ${d.payment_status.toUpperCase()}</p>
  ${d.payment_status=='pending'&&d.payment_method=='online'?'<button onclick=payOnline()>Pay Online</button>':''}
- ${d.order_status=='served'?'<h3>Enjoy your meal! 😋</h3>':''}`;
+ ${d.order_status=='served'?'<h3>Enjoy your meal! 😋</h3>':''}
+ ${d.order_status=='completed'?`<div style=text-align:center><div style=font-size:52px>🙏</div><h3>Thank you${d.customer_name?', '+d.customer_name:''}!</h3>
+ <p class=muted>Thank you for dining with us. We hope you loved the food and service. Please share your feedback, it helps us serve you better. Visit again soon!</p>
+ ${d.feedback_done?'<b>Feedback submitted. Thank you!</b>':`<div id=stars style=font-size:34px;cursor:pointer>${[1,2,3,4,5].map(n=>`<span onclick=rate(${n}) id=star${n}>☆</span>`).join('')}</div>
+ <textarea id=fbmsg placeholder='Write feedback...' style='width:100%;padding:12px;border-radius:12px;background:#10141f;color:#fff;border:1px solid #333'></textarea><br><br>
+ <button onclick=sendFeedback()>Submit Feedback</button>`}</div>`:''}`;
 }
 async function payOnline(){
  let r=await fetch(`/api/customer/payment/{{order_no}}/create?token=${encodeURIComponent(token)}`,{method:'POST'});let d=await r.json();
@@ -34,5 +39,7 @@ async function payOnline(){
  handler:async res=>{let f=new FormData();Object.entries(res).forEach(([k,v])=>f.append(k,v));await fetch('/api/customer/payment/verify',{method:'POST',body:f});load()}}).open();
  document.head.append(s);
 }
+let rating=5;function rate(n){rating=n;[1,2,3,4,5].forEach(i=>document.getElementById('star'+i).textContent=i<=n?'⭐':'☆')}
+async function sendFeedback(){let r=await fetch(`/api/customer/orders/{{order_no}}/feedback`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,rating,message:document.getElementById('fbmsg').value})});let d=await r.json();alert(d.message||d.detail||'Thank you!');load()}
 load();setInterval(load,3000);
 </script></body></html>
