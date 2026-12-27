@@ -171,6 +171,27 @@ ${o.payment_status=='pending'?`<br><br><button class=green onclick="markPaid('${
 async function markPaid(id,n){let f=new FormData();f.append('method','cod');await api(`/api/admin/billing/orders/${id}/mark-paid`,{method:'PATCH',body:f});toast('💰 Payment collected');beep('pay');loadAll();showBill(n)}
 async function markAll(n){let f=new FormData();f.append('method','cod');await api(`/api/admin/billing/tables/${n}/mark-all-paid`,{method:'PATCH',body:f});toast('💰 Full table paid');beep('pay');loadAll();showBill(n)}
 async function closeTable(n){let d=await api(`/api/admin/billing/tables/${n}/close`,{method:'POST'});toast(d.message||d.detail||'Table closed');closeModal('mBill');loadAll()}
+
+async function loadProfile(){try{let d=await api('/api/admin/profile');let a=d.admin||{},r=d.restaurant||{};
+pfUsername.value=a.username||'';pfName.value=a.name||'';pfEmail.value=a.email||'';pfMobile.value=a.mobile||'';pfRole.value=a.role||'admin';
+rName.value=r.name||'';rTagline.value=r.tagline||'';rPhone.value=r.phone||'';rWhatsapp.value=r.whatsapp||'';rEmail.value=r.email||'';
+rAddress.value=r.address||'';rGstin.value=r.gstin||'';rFssai.value=r.fssai||'';rOpen.value=r.opening_time||'09:00';rClose.value=r.closing_time||'23:00';
+rGst.value=r.gst_percent??5;rUpi.value=r.upi_id||'';
+if(r.logo_url){restLogo.src=r.logo_url;restLogo.style.display='block'}}catch(e){}}
+async function saveAdminProfile(e){e.preventDefault();let d=await api('/api/admin/profile',{method:'PUT',body:new FormData(e.target)});toast(d.ok?'✅ Admin profile saved':(d.detail||'Error'));loadProfile()}
+async function saveRestaurant(e){e.preventDefault();let d=await api('/api/admin/restaurant',{method:'PUT',body:new FormData(e.target)});toast(d.ok?'✅ Restaurant profile saved':(d.detail||'Error'));loadProfile()}
+function editMenu(id){let x=D.menu.find(m=>m._id==id);if(!x)return;eId.value=id;eName.value=x.name;ePrice.value=x.price;eDesc.value=x.description||'';
+eCat.innerHTML=D.cats.map(c=>`<option value=${c._id} ${c._id==x.category_id?'selected':''}>${esc(c.name)}</option>`).join('');
+eVeg.checked=!!x.is_veg;eAvail.checked=!!x.is_available;
+if(x.image_url){eImg.src=x.image_url;eImg.style.display='block'}else eImg.style.display='none';openModal('mEditMenu')}
+async function saveEditMenu(e){e.preventDefault();let f=new FormData(e.target);f.set('is_veg',eVeg.checked);f.set('is_available',eAvail.checked);
+let d=await api('/api/admin/menu/'+eId.value,{method:'PUT',body:f});toast(d.ok?'✅ Item updated':(d.detail||'Error'));closeModal('mEditMenu');loadAll()}
+function editStaff(id){let x=(D.staff||[]).find(m=>m._id==id);if(!x)return;sId.value=id;sName.value=x.name||'';sEmail.value=x.email||'';
+sMobile.value=x.mobile||'';sRole.value=x.role;sShift.value=x.shift||'Day Shift';sActive.checked=x.is_active!==false;openModal('mEditStaff')}
+async function saveEditStaff(e){e.preventDefault();let f=new FormData(e.target);f.set('is_active',sActive.checked);
+let d=await api('/api/admin/staff/'+sId.value,{method:'PUT',body:f});toast(d.ok?'✅ Staff updated':(d.detail||'Error'));closeModal('mEditStaff');loadAll()}
+loadProfile();
+
 async function logout(){let f=new FormData();f.append('role','admin');await fetch('/api/auth/logout',{method:'POST',body:f});location.href='/admin/login'}
 route();loadAll();loadReports();setInterval(loadAll,3000);
 </script></body></html>
