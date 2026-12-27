@@ -1,21 +1,119 @@
-<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><link rel=stylesheet href='/static/glass.css'><title>Menu</title><style>body{display:block}.wrap{max-width:760px;margin:auto}.item{display:flex;gap:14px;background:rgba(255,255,255,.12);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.2);padding:14px;border-radius:20px;margin:12px 0}.item img{width:84px;height:84px;object-fit:cover;border-radius:14px;background:#333}.qty button{width:36px;padding:8px}.bar{position:sticky;bottom:12px;background:rgba(0,0,0,.55);backdrop-filter:blur(18px);padding:16px;border-radius:20px}select{width:100%;padding:13px;border-radius:14px;margin:8px 0}.chip{width:auto;padding:8px 13px;background:rgba(255,255,255,.18)}</style></head>
-<body><div class=wrap><h1 id=tableTitle>Loading table...</h1><input id=search placeholder="Search food..." oninput=render()>
-<div id=cats></div><div id=items></div>
-<div class=bar><h3>Cart: <span id=cartTotal>₹0</span></h3><div id=cartList></div>
-<input id=cname placeholder="Your name"><input id=mobile inputmode=numeric maxlength=10 placeholder="Mobile number (WhatsApp)">
-<select id=pay><option value=cod>Pay at Table / Counter (COD)</option><option value=online>Pay Online (UPI/Card)</option></select>
-<input id=coupon placeholder="Coupon code (try FIRST10)"><input id=note placeholder="Note: less spicy, no onion..."><button onclick=placeOrder()>Place Order</button><p id=msg></p></div></div>
+<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>QR DineOS Menu</title><style>
+*{box-sizing:border-box;font-family:Inter,system-ui,Arial}body{margin:0;background:#0f1117;color:#fff;padding-bottom:110px}
+.hero{padding:26px 18px;background:radial-gradient(circle at top right,#f9731655,transparent 45%),linear-gradient(135deg,#1c1410,#151923)}
+.logo{font-size:28px;font-weight:950}.logo span{color:#f97316}.table{display:inline-block;background:#f97316;padding:7px 13px;border-radius:30px;font-weight:800;margin-top:10px}
+.search{width:100%;padding:15px;border-radius:16px;border:1px solid #333;background:#1a1f2c;color:#fff;margin-top:18px;font-size:16px}
+.cats{display:flex;gap:9px;overflow:auto;padding:16px;position:sticky;top:0;background:#0f1117ee;z-index:5;backdrop-filter:blur(10px)}
+.cat{white-space:nowrap;padding:10px 16px;border-radius:30px;background:#1e2433;border:1px solid #333;color:#fff;font-weight:750}.cat.on{background:#f97316}
+.wrap{padding:0 16px;max-width:980px;margin:auto}h2{margin:24px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.card{background:#1a1f2c;border:1px solid #2a3042;border-radius:20px;overflow:hidden;animation:up .35s;transition:.25s}.card:hover{transform:translateY(-3px);border-color:#f97316}
+@keyframes up{from{opacity:0;transform:translateY(12px)}}
+.photo{height:150px;background:linear-gradient(135deg,#3b2415,#1e293b);display:grid;place-items:center;font-size:58px;position:relative}
+.photo img{width:100%;height:100%;object-fit:cover}.veg{position:absolute;top:10px;left:10px;background:#000a;padding:5px 9px;border-radius:20px;font-size:12px}
+.body{padding:14px}.name{font-weight:900;font-size:17px}.desc{color:#94a3b8;font-size:13px;min-height:34px}.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.price{color:#fb923c;font-weight:950;font-size:18px}button{border:0;cursor:pointer;font-weight:850}
+.add{background:#f97316;color:#fff;padding:10px 20px;border-radius:12px}.qty{display:flex;align-items:center;gap:12px;background:#262d40;padding:6px;border-radius:13px}
+.qty button{width:32px;height:32px;border-radius:10px;background:#f97316;color:#fff;font-size:18px}.qty b{min-width:18px;text-align:center}
+.cartbar{position:fixed;left:14px;right:14px;bottom:14px;max-width:700px;margin:auto;background:#f97316;color:#fff;border-radius:18px;padding:16px 18px;display:none;justify-content:space-between;align-items:center;z-index:8;box-shadow:0 18px 45px #000;animation:up .3s}
+.cartbar.on{display:flex}.cartbar button{background:#fff;color:#ea580c;padding:11px 18px;border-radius:12px}
+.sheet{position:fixed;inset:0;background:#000b;display:none;z-index:20}.sheet.on{display:block}
+.panel{position:absolute;left:0;right:0;bottom:0;max-height:94vh;overflow:auto;background:#171c29;border-radius:26px 26px 0 0;padding:22px;max-width:760px;margin:auto;animation:slide .35s}
+@keyframes slide{from{transform:translateY(100%)}}@media(min-width:700px){.panel{bottom:24px;border-radius:26px}}
+input,textarea,select{width:100%;padding:14px;border-radius:13px;border:1px solid #333;background:#10141f;color:#fff;margin:6px 0 12px;font-size:16px}
+.line{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid #2a3042}.thumb{width:54px;height:54px;border-radius:13px;background:#2a2118;display:grid;place-items:center;font-size:27px;overflow:hidden;flex:none}
+.thumb img{width:100%;height:100%;object-fit:cover}.muted{color:#94a3b8}.total{font-size:20px;font-weight:950}
+.pay{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pay label{background:#10141f;border:1px solid #333;border-radius:14px;padding:14px}.pay input{width:auto}
+.place{width:100%;background:#f97316;color:#fff;padding:16px;border-radius:15px;font-size:17px}.ghost{background:#262d40;color:#fff;padding:12px 16px;border-radius:12px}
+.success{text-align:center}.tick{width:84px;height:84px;border-radius:50%;background:#16a34a;display:grid;place-items:center;font-size:44px;margin:8px auto;animation:pop .45s}
+@keyframes pop{0%{transform:scale(.3)}70%{transform:scale(1.15)}}.track{display:block;background:#16a34a;color:#fff;padding:15px;border-radius:14px;text-decoration:none;font-weight:900;margin:10px 0}
+.wa{display:block;background:#22c55e;color:#062b14;padding:14px;border-radius:14px;text-decoration:none;font-weight:900}
+#toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#fff;color:#111;padding:13px 18px;border-radius:14px;z-index:40;display:none;font-weight:800;box-shadow:0 15px 40px #000}
+</style></head><body>
+<div class=hero><div class=logo>QR <span>DineOS</span></div><div class=muted>Fresh • Hot • Served to your table</div>
+<div class=table id=tablePill>Loading table…</div><input class=search id=search placeholder="🔍 Search biryani, paneer, pizza…" oninput=render()></div>
+<div class=cats id=cats></div><main class=wrap id=menu></main>
+<div class=cartbar id=cartbar><div><b id=cartCount></b><br><span id=cartTotal></span></div><button onclick=openCheckout()>Checkout →</button></div>
+
+<div class=sheet id=checkout><div class=panel>
+<div class=row><h2 style=margin:0>Checkout</h2><button class=ghost onclick=closeSheet('checkout')>✕</button></div>
+<p class=muted id=checkoutTable></p><div id=cartLines></div>
+<div class=row><span>Subtotal</span><b id=sub></b></div><div class=row><span>GST 5%</span><b id=gst></b></div>
+<div class=row><span class=muted>Coupon discount</span><span class=muted>Applied on order</span></div>
+<div class="row total"><span>To Pay</span><span id=grand></span></div><hr style="border-color:#2a3042">
+<label>Your name</label><input id=cname placeholder="Full name" autocomplete=name>
+<label>WhatsApp / Mobile number</label><input id=mobile inputmode=numeric maxlength=10 placeholder="10-digit mobile">
+<label>Coupon code</label><input id=coupon placeholder="e.g. FIRST10" style=text-transform:uppercase>
+<label>Special note</label><textarea id=note placeholder="Less spicy, no onion…"></textarea>
+<label>Payment</label><div class=pay>
+<label><input type=radio name=pay value=cod checked> 💵 COD / Counter</label>
+<label><input type=radio name=pay value=online> 📱 Online</label></div><br>
+<button class=place id=placeBtn onclick=placeOrder()>Place Order</button>
+</div></div>
+
+<div class=sheet id=success><div class=panel success><div class=tick>✓</div><h2>Order Placed!</h2><div id=successBody></div>
+<a class=track id=trackLink>📍 Track My Order</a><a class=wa id=waLink target=_blank>Send Track Link on WhatsApp</a>
+<br><button class=ghost onclick=closeSheet('success')>Order More Items</button></div></div>
+<div id=toast></div>
 <script>
-let MENU={categories:[],items:[]},cart={},activeCat='all';
-async function load(){let t=await fetch('/api/customer/table');if(!t.ok){document.body.innerHTML='<h2>Please scan QR on your table again.</h2>';return}
-let td=await t.json();tableTitle.textContent='Table '+td.table_no+' - Menu';
-MENU=await (await fetch('/api/customer/menu')).json();
-cats.innerHTML=`<button class=chip onclick="activeCat='all';render()">All</button>`+MENU.categories.map(c=>`<button class=chip onclick="activeCat='${c._id}';render()">${c.name}</button>`).join('');render();}
-function render(){let q=search.value.toLowerCase();items.innerHTML=MENU.items.filter(x=>(activeCat=='all'||x.category_id==activeCat)&&x.name.toLowerCase().includes(q)).map(x=>`<div class=item>${x.image_url?`<img src="${x.image_url}">`:''}<div style=flex:1><b>${x.is_veg?'🟢':'🔴'} ${x.name}</b><br>₹${x.price}<br><small>${x.description||''}</small></div><div class=qty><button onclick="chg('${x._id}',-1)">-</button> ${cart[x._id]?.qty||0} <button onclick="chg('${x._id}',1)">+</button></div></div>`).join('');renderCart();}
-function chg(id,d){let item=MENU.items.find(x=>x._id==id);cart[id]=cart[id]||{...item,qty:0};cart[id].qty+=d;if(cart[id].qty<=0)delete cart[id];render();}
-function renderCart(){let arr=Object.values(cart);cartList.innerHTML=arr.map(x=>`${x.name} x ${x.qty} = ₹${x.price*x.qty}`).join('<br>');cartTotal.textContent='₹'+arr.reduce((s,x)=>s+x.price*x.qty,0)+' + 5% GST';}
-async function placeOrder(){let payload={customer_name:cname.value,mobile:mobile.value,payment_method:pay.value,note:note.value,coupon_code:coupon.value,items:Object.values(cart).map(x=>({menu_item_id:x._id,qty:x.qty,note:''}))};
-let r=await fetch('/api/customer/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});let d=await r.json();
-if(r.ok)location.href=d.track_url;else msg.textContent=d.detail||'Order failed';}
+let MENU={categories:[],items:[]},cart={},activeCat='all',tableNo='';
+const $=id=>document.getElementById(id),money=n=>'₹'+Number(n||0).toFixed(0);
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function emoji(n){n=n.toLowerCase();return n.includes('biryani')?'🍛':n.includes('pizza')?'🍕':n.includes('burger')?'🍔':n.includes('paneer')||n.includes('curry')?'🍲':n.includes('dosa')?'🥞':n.includes('noodle')?'🍜':n.includes('juice')||n.includes('shake')?'🥤':n.includes('ice')?'🍨':n.includes('coffee')?'☕':'🍽️'}
+function photo(x,cls='photo'){return `<div class=${cls}>${x.image_url?`<img src="${esc(x.image_url)}" onerror="this.remove()">`:''}<span>${emoji(x.name)}</span>${cls=='photo'?`<span class=veg>${x.is_veg?'🟢 Veg':'🔴 Non-Veg'}</span>`:''}</div>`}
+function toast(m){$('toast').textContent=m;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',3500)}
+function beep(){try{let a=new AudioContext();[659,880,1174].forEach((f,i)=>{let o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.16,a.currentTime+i*.16);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+i*.16+.4);o.start(a.currentTime+i*.16);o.stop(a.currentTime+i*.16+.45)})}catch(e){}}
+async function load(){
+ let t=await fetch('/api/customer/table');
+ if(!t.ok){document.body.innerHTML='<div style="padding:40px;text-align:center"><h2>Please scan QR on your table again.</h2></div>';return}
+ let td=await t.json();tableNo=td.table_no;$('tablePill').textContent='🪑 Table '+tableNo+' • Dine-In';
+ MENU=await (await fetch('/api/customer/menu')).json();
+ $('cats').innerHTML=`<button class="cat on" onclick="setCat('all',this)">All</button>`+MENU.categories.map(c=>`<button class=cat onclick="setCat('${c._id}',this)">${esc(c.name)}</button>`).join('');
+ render();
+}
+function setCat(id,el){activeCat=id;document.querySelectorAll('.cat').forEach(x=>x.classList.remove('on'));el.classList.add('on');render()}
+function qtyControl(x){let q=cart[x._id]||0;return q?`<div class=qty><button onclick="changeQty('${x._id}',-1)">−</button><b>${q}</b><button onclick="changeQty('${x._id}',1)">+</button></div>`:`<button class=add onclick="changeQty('${x._id}',1)">ADD +</button>`}
+function render(){
+ let q=$('search').value.toLowerCase();
+ let cats=MENU.categories.filter(c=>activeCat=='all'||c._id==activeCat);
+ $('menu').innerHTML=cats.map(c=>{
+  let items=MENU.items.filter(x=>x.category_id==c._id&&x.name.toLowerCase().includes(q));
+  if(!items.length)return '';
+  return `<h2>${esc(c.name)}</h2><div class=grid>${items.map(x=>`<div class=card>${photo(x)}<div class=body><div class=name>${esc(x.name)}</div><p class=desc>${esc(x.description||'Freshly prepared')}</p><div class=row><span class=price>${money(x.price)}</span>${qtyControl(x)}</div></div></div>`).join('')}</div>`
+ }).join('')||'<p class=muted>No items found</p>';
+ updateCartBar();
+}
+function cartItems(){return Object.entries(cart).filter(([id,q])=>q>0).map(([id,q])=>({...MENU.items.find(x=>x._id==id),qty:q}))}
+function totals(){let items=cartItems(),sub=items.reduce((a,x)=>a+x.price*x.qty,0),gst=sub*.05;return{items,sub,gst,grand:sub+gst,count:items.reduce((a,x)=>a+x.qty,0)}}
+function changeQty(id,d){cart[id]=Math.max(0,Math.min(20,(cart[id]||0)+d));if(!cart[id])delete cart[id];render();if($('checkout').classList.contains('on'))renderCheckout()}
+function updateCartBar(){let t=totals();$('cartbar').classList.toggle('on',t.count>0);$('cartCount').textContent=t.count+' item(s) added';$('cartTotal').textContent=money(t.grand)+' incl. GST'}
+function openCheckout(){renderCheckout();$('checkout').classList.add('on')}
+function closeSheet(id){$(id).classList.remove('on')}
+function renderCheckout(){let t=totals();$('checkoutTable').textContent='🪑 Table '+tableNo+' • Review items before placing order';
+ $('cartLines').innerHTML=t.items.map(x=>`<div class=line>${photo(x,'thumb')}<div style=flex:1><b>${esc(x.name)}</b><br><span class=muted>${money(x.price)} × ${x.qty}</span></div>
+ <div class=qty><button onclick="changeQty('${x._id}',-1)">−</button><b>${x.qty}</b><button onclick="changeQty('${x._id}',1)">+</button></div><b>${money(x.price*x.qty)}</b></div>`).join('')||'<p>Cart empty</p>';
+ $('sub').textContent=money(t.sub);$('gst').textContent=money(t.gst);$('grand').textContent=money(t.grand)}
+async function placeOrder(){
+ let t=totals();if(!t.count)return toast('Cart is empty');
+ let name=$('cname').value.trim(),mobile=$('mobile').value.trim();
+ if(name.length<2)return toast('Enter your name');
+ if(!/^[6-9]\d{9}$/.test(mobile))return toast('Enter valid 10-digit mobile');
+ $('placeBtn').disabled=true;$('placeBtn').textContent='Placing order…';
+ let payload={customer_name:name,mobile,payment_method:document.querySelector('input[name=pay]:checked').value,
+ items:t.items.map(x=>({menu_item_id:x._id,qty:x.qty,note:''})),note:$('note').value,coupon_code:$('coupon').value.trim()};
+ let r=await fetch('/api/customer/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+ let d=await r.json();$('placeBtn').disabled=false;$('placeBtn').textContent='Place Order';
+ if(!r.ok)return toast(d.detail||'Order failed');
+ closeSheet('checkout');beep();
+ let track=location.origin+d.track_url;
+ $('successBody').innerHTML=`<p><b>${esc(d.order_no)}</b> • Table ${d.table_no}</p>
+ ${t.items.map(x=>`<div class=line>${photo(x,'thumb')}<div style=flex:1;text-align:left><b>${esc(x.name)}</b><br><span class=muted>Qty ${x.qty}</span></div><b>${money(x.price*x.qty)}</b></div>`).join('')}
+ <p class=total>Total ${money(d.grand_total)}</p><p class=muted>${d.payment_method.toUpperCase()} • Payment ${d.payment_status}</p>
+ <p>Kitchen has received your order 👨‍🍳</p>`;
+ $('trackLink').href=d.track_url;
+ $('waLink').href='https://wa.me/91'+mobile+'?text='+encodeURIComponent('My QR DineOS order '+d.order_no+' Table '+d.table_no+'. Track here: '+track);
+ $('success').classList.add('on');cart={};render();
+}
 load();
 </script></body></html>

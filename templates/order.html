@@ -1,12 +1,38 @@
-<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><link rel=stylesheet href='/static/glass.css'><title>Order Tracking</title></head>
-<body><main class=card><h1 id=no>Order {{order_no}}</h1><h2 id=table></h2><p id=status>Loading...</p><div id=items></div><h3 id=total></h3><p id=pay></p><button id=payBtn onclick=payOnline() style='display:none'>Pay Online Now</button><a class=btn href=/menu>Order More</a><script src='https://checkout.razorpay.com/v1/checkout.js'></script></main>
+<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Track Order</title>
+<style>*{box-sizing:border-box;font-family:Inter,system-ui,Arial}body{margin:0;background:#0f1117;color:#fff;padding:18px}
+.card{max-width:620px;margin:auto;background:#1a1f2c;border:1px solid #2a3042;border-radius:24px;padding:24px;animation:up .35s}@keyframes up{from{opacity:0;transform:translateY(14px)}}
+.logo{font-size:26px;font-weight:950}.logo span{color:#f97316}.muted{color:#94a3b8}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;margin:28px 0;gap:6px}.step{color:#64748b;font-size:12px}
+.dot{width:46px;height:46px;border-radius:50%;background:#262d40;display:grid;place-items:center;margin:0 auto 7px;font-size:21px;transition:.3s}
+.step.done{color:#fff}.step.done .dot{background:#f97316;transform:scale(1.08);box-shadow:0 0 0 6px #f9731633}
+.line{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid #2a3042}
+button{width:100%;padding:15px;border:0;border-radius:14px;background:#f97316;color:#fff;font-weight:900;font-size:16px}
+.pill{display:inline-block;padding:6px 12px;border-radius:20px;background:#3b2415;color:#fdba74;font-weight:800}
+</style></head><body><div class=card><div class=logo>QR <span>DineOS</span></div><h2>Track Your Order</h2><div id=box>Loading…</div></div>
 <script>
-let token=new URLSearchParams(location.search).get('token');
-async function load(){let r=await fetch(`/api/customer/orders/{{order_no}}?token=${token}`);let d=await r.json();if(!r.ok){status.textContent='Order not found';return}
-table.textContent='Table '+d.table_no;status.textContent='Status: '+d.order_status.toUpperCase();
-items.innerHTML=d.items.map(x=>`${x.name} x ${x.qty} - ₹${x.line_total}`).join('<br>');
-total.textContent='Total ₹'+d.grand_total;pay.textContent='Payment: '+d.payment_method.toUpperCase()+' / '+d.payment_status.toUpperCase();}
-async function payOnline(){let r=await fetch(`/api/customer/payment/{{order_no}}/create?token=${token}`,{method:'POST'});let d=await r.json();if(!r.ok){alert(d.detail);return}new Razorpay({key:d.key_id,amount:d.amount,currency:'INR',order_id:d.razorpay_order_id,name:'QR DineOS Demo',handler:async res=>{let f=new FormData();Object.entries(res).forEach(([k,v])=>f.append(k,v));await fetch('/api/customer/payment/verify',{method:'POST',body:f});load();}}).open();}
-setInterval(async()=>{let d=await (await fetch(`/api/customer/orders/{{order_no}}?token=${token}`)).json();payBtn.style.display=d.payment_status=='pending'?'block':'none';},3000);
-load();setInterval(load,5000);
+let token=new URLSearchParams(location.search).get('token')||'',last='';
+function beep(){try{let a=new AudioContext();[880,1174].forEach((f,i)=>{let o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.value=.14;o.start(a.currentTime+i*.18);o.stop(a.currentTime+i*.18+.35)})}catch(e){}}
+async function load(){
+ let r=await fetch(`/api/customer/orders/{{order_no}}?token=${encodeURIComponent(token)}`);let d=await r.json();
+ if(!r.ok){box.innerHTML='<h3>Tracking link expired or invalid.</h3><p class=muted>Please ask staff for help.</p>';return}
+ if(last&&last!=d.order_status)beep();last=d.order_status;
+ let steps=[['placed','🧾','Placed'],['preparing','👨‍🍳','Preparing'],['ready','✅','Ready'],['served','🍽️','Served']];
+ let idx=Math.max(0,steps.findIndex(s=>s[0]==d.order_status));
+ box.innerHTML=`<p><b>${d.order_no}</b> • Table ${d.table_no}</p><span class=pill>${d.order_status.toUpperCase()}</span>
+ <div class=steps>${steps.map((s,i)=>`<div class="step ${i<=idx?'done':''}"><div class=dot>${s[1]}</div>${s[2]}</div>`).join('')}</div>
+ ${d.items.map(i=>`<div class=line><span>${i.name} × ${i.qty}</span><b>₹${i.line_total}</b></div>`).join('')}
+ <div class=line><b>Total</b><b>₹${d.grand_total}</b></div>
+ <p class=muted>Payment: ${d.payment_method.toUpperCase()} • ${d.payment_status.toUpperCase()}</p>
+ ${d.payment_status=='pending'&&d.payment_method=='online'?'<button onclick=payOnline()>Pay Online</button>':''}
+ ${d.order_status=='served'?'<h3>Enjoy your meal! 😋</h3>':''}`;
+}
+async function payOnline(){
+ let r=await fetch(`/api/customer/payment/{{order_no}}/create?token=${encodeURIComponent(token)}`,{method:'POST'});let d=await r.json();
+ if(!r.ok)return alert(d.detail||'Online payment not available');
+ let s=document.createElement('script');s.src='https://checkout.razorpay.com/v1/checkout.js';
+ s.onload=()=>new Razorpay({key:d.key_id,amount:d.amount,currency:'INR',order_id:d.razorpay_order_id,name:'QR DineOS',
+ handler:async res=>{let f=new FormData();Object.entries(res).forEach(([k,v])=>f.append(k,v));await fetch('/api/customer/payment/verify',{method:'POST',body:f});load()}}).open();
+ document.head.append(s);
+}
+load();setInterval(load,3000);
 </script></body></html>
