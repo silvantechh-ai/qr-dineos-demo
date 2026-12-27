@@ -66,6 +66,70 @@ table{width:100% !important}
   .cards,.stats,.grid,.kpis{grid-template-columns:1fr 1fr !important}
 }
 </style>
+
+<style id="dineosTheme">
+:root{--pri:#0f766e;--pri2:#115e59;--acc:#f59e0b;--bg:#f4f6f8;--card:#ffffff;--ink:#17202b;--mut:#6b7686;--line:#e3e8ef;--ok:#15803d;--bad:#dc2626;--warn:#d97706}
+*{box-sizing:border-box}
+html,body{background:var(--bg)!important;color:var(--ink)!important;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif!important}
+body{margin:0}
+/* Sidebar like reference: white, grouped, clean */
+#side,aside,.sidebar{background:#fff!important;color:var(--ink)!important;border-right:1px solid var(--line)!important;box-shadow:none!important}
+#side h1,#side h2,#side h3,aside h1,aside h2{color:var(--ink)!important}
+#side .muted,aside .muted{color:var(--mut)!important}
+#nav a,.nav a,aside a{color:#3d4757!important;background:transparent!important;border-radius:10px!important;font-weight:600!important;text-decoration:none}
+#nav a:hover,aside a:hover{background:#eef6f5!important;color:var(--pri2)!important}
+#nav a.active,#nav a.on,aside a.active{background:#e6f4f2!important;color:var(--pri2)!important;box-shadow:inset 3px 0 0 var(--pri)}
+#side>button{background:#fff1f2!important;color:var(--bad)!important;border:1px solid #fecdd3!important;font-weight:800}
+/* Main / topbar */
+main,.main,#main,.content,#content{background:var(--bg)!important;color:var(--ink)!important}
+.top,.topbar,header{background:#fff!important;border:1px solid var(--line)!important;border-radius:16px!important;padding:14px 18px!important;box-shadow:0 1px 3px #0f172a0d!important}
+h1,h2,h3,h4{color:var(--ink)!important;letter-spacing:-.02em}
+.muted,small{color:var(--mut)!important}
+/* Cards */
+.card,.stat,.kpi,.box,.panel{background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:16px!important;box-shadow:0 1px 3px #0f172a0d!important}
+.big{color:var(--ink)!important;font-weight:900!important}
+/* Buttons */
+button,.btn{background:var(--pri)!important;color:#fff!important;border:1px solid var(--pri)!important;border-radius:10px!important;padding:10px 16px!important;font-weight:750!important;cursor:pointer}
+button:hover,.btn:hover{background:var(--pri2)!important}
+button.ghost,.ghost{background:#fff!important;color:var(--ink)!important;border:1px solid var(--line)!important}
+button.danger,.danger,.red{background:var(--bad)!important;border-color:var(--bad)!important;color:#fff!important}
+.green{background:var(--ok)!important;border-color:var(--ok)!important;color:#fff!important}
+.orange{background:var(--acc)!important;border-color:var(--acc)!important;color:#1f2937!important}
+.icon{background:#fff!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:12px!important}
+.topProfileBtn{background:#e6f4f2!important;color:var(--pri2)!important;border:1px solid #bfe3de!important}
+.topLogoutBtn{background:#fff1f2!important;color:var(--bad)!important;border:1px solid #fecdd3!important}
+/* Inputs */
+input,select,textarea{background:#fff!important;color:var(--ink)!important;border:1px solid #cfd8e3!important;border-radius:10px!important;padding:11px 12px!important;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--pri)!important;box-shadow:0 0 0 3px #0f766e22!important}
+label{color:#3d4757!important;font-weight:650}
+/* Tables */
+table{background:#fff!important;border:1px solid var(--line)!important;border-radius:14px!important;overflow:hidden;border-collapse:separate!important;border-spacing:0!important}
+th{background:#f8fafc!important;color:#5b6779!important;text-align:left!important;padding:12px!important;font-size:12px!important;text-transform:uppercase;letter-spacing:.04em}
+td{padding:12px!important;border-top:1px solid var(--line)!important;color:var(--ink)!important;vertical-align:middle}
+tr:hover td{background:#f8fcfc!important}
+/* Pills / status */
+.pill{border-radius:999px!important;padding:5px 10px!important;font-weight:800!important;font-size:12px!important}
+.pill.paid,.paid{background:#dcfce7!important;color:#166534!important}
+.pill.pending,.pending{background:#fef3c7!important;color:#92400e!important}
+/* Modals / popups like reference */
+.modal{background:#0f172a66!important;backdrop-filter:blur(3px)}
+.modal .box,.modal .panel,.modal form{background:#fff!important;color:var(--ink)!important;border-radius:20px!important;border:1px solid var(--line)!important;box-shadow:0 24px 60px #0f172a33!important;padding:24px!important}
+#toast{background:#17202b!important;color:#fff!important;border-radius:12px!important;box-shadow:0 12px 30px #0f172a33!important}
+/* Kitchen board */
+.food,.order,.ticket{background:#fff!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:16px!important;box-shadow:0 1px 3px #0f172a0d!important}
+.food.sold{opacity:.62}
+.thumb{background:#eef6f5!important;border-radius:14px!important}
+.thumb img{width:100%;height:100%;object-fit:cover;border-radius:14px}
+/* Scrollbars */
+*{scrollbar-width:thin;scrollbar-color:#cbd5e1 transparent}
+*::-webkit-scrollbar{width:6px;height:6px}*::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:99px}
+</style>
+<script id="dineosThemeJs">
+document.addEventListener('DOMContentLoaded',()=>{
+  // Brand rename in sidebar only, keep functions
+  document.querySelectorAll('#side h1,#side h2,aside h1,aside h2').forEach(e=>{if(/QR DineOS/i.test(e.textContent))e.innerHTML='🍽️ QR DineOS';});
+});
+</script>
 </head><body>
 <div class=layout>
 <aside class=side id=side><div class=logo>QR <span>DineOS</span></div><p class=muted>{{user.username}} · Admin</p>
