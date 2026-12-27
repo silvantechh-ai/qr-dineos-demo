@@ -4,6 +4,7 @@ from fastapi.responses import HTMLResponse,RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from .database import init_db
+from .config import settings
 from .deps import require_role
 from .routes.auth import router as auth_router
 from .routes.admin import router as admin_router
@@ -21,7 +22,10 @@ for r in [auth_router,admin_router,customer_router,kitchen_router,billing_router
 async def security_headers(request,call_next):
     r=await call_next(request);r.headers['X-Content-Type-Options']='nosniff';r.headers['X-Frame-Options']='DENY';r.headers['Referrer-Policy']='same-origin';return r
 @app.on_event('startup')
-async def startup():await init_db()
+async def startup():
+ await init_db()
+ if settings.DEMO_MODE:
+  from .seed_demo import main as seed_demo;await seed_demo()
 @app.get('/',response_class=HTMLResponse)
 async def home(request:Request):return templates.TemplateResponse(request,'home.html',{})
 @app.get('/health')
