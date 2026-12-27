@@ -41,7 +41,7 @@ async def close_table(table_no:int):
     if pending:raise HTTPException(400,f'{pending} order(s) payment pending. Collect payment first.')
     now=datetime.now(timezone.utc)
     await db.orders.update_many({'table_no':table_no,'order_status':{'$nin':['completed','cancelled']}},{'$set':{'order_status':'completed','completed_at':now,'track_expires_at':now+timedelta(minutes=30)}})
-    await db.tables.update_one({'table_no':table_no},{'$set':{'status':'free','qr_token':secrets.token_urlsafe(16),'closed_at':now}})
+    await db.tables.update_one({'table_no':table_no},{'$set':{'status':'free','closed_at':now}})
     return {'ok':True,'message':f'Table {table_no} closed, QR session expired, table is fresh and free'}
 @admin.patch('/orders/{id}/cancel')
 async def cancel(request:Request,id:str,reason:str=Form(...)):
