@@ -96,7 +96,7 @@ async def track(order_no:str,token:str):
     if not o: raise HTTPException(404,'Order not found')
     exp=o.get('track_expires_at')
     if exp and exp.replace(tzinfo=timezone.utc)<datetime.now(timezone.utc): raise HTTPException(410,'Tracking link expired. Thank you for dining with us!')
-    return {'customer_name':o.get('customer_name',''),'feedback_done':bool(o.get('feedback')),'order_no':o['order_no'],'table_no':o['table_no'],'items':o['items'],'grand_total':o['grand_total'],'payment_method':o['payment_method'],'payment_status':o['payment_status'],'order_status':o['order_status'],'created_at':str(o['created_at'])}
+    return {'customer_name':o.get('customer_name',''),'feedback_done':bool(o.get('feedback')),'order_no':o['order_no'],'table_no':o['table_no'],'items':o['items'],'grand_total':o['grand_total'],'payment_method':o['payment_method'],'payment_status':o['payment_status'],'order_status':o['order_status'],'created_at':str(o['created_at']),'status_history':[{'status':h.get('status',''),'at':str(h.get('at',''))} for h in o.get('status_history',[])]}
 
 
 class FeedbackIn(BaseModel):
