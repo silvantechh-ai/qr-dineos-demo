@@ -84,6 +84,7 @@ async def update_my_profile(request:Request,role:str=Form(...),name:str=Form('')
     upd={'name':name.strip(),'email':email.strip().lower(),'mobile':mobile.strip(),'designation':designation.strip(),'address':address.strip()}
     if shift: upd['shift']=shift
     await db.users.update_one({'username':user['username']},{'$set':upd})
+    await db.audit_logs.insert_one({'user':user['username'],'role':user['role'],'action':'update_profile','detail':'Staff profile updated','at':datetime.now(timezone.utc)})
     return {'ok':True,'message':'Profile saved successfully'}
 @router.post('/change-password')
 async def change_password(request:Request,role:str=Form(...),current_password:str=Form(...),new_password:str=Form(...)):
@@ -93,6 +94,7 @@ async def change_password(request:Request,role:str=Form(...),current_password:st
     if not u or not verify_password(current_password,u['password_hash']): raise HTTPException(400,'Current password is wrong')
     if len(new_password)<8: raise HTTPException(400,'New password minimum 8 characters')
     await db.users.update_one({'_id':u['_id']},{'$set':{'password_hash':hash_password(new_password)}})
+    await db.audit_logs.insert_one({'user':user['username'],'role':'admin','action':'change_password','at':datetime.now(timezone.utc)})
     return {'ok':True,'message':'Password changed successfully'}
 
 # Admin password recovery: OTP delivered through the configured Resend account.
