@@ -4,7 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .database import init_db
+from .database import init_db, db
 from .config import settings
 from .routes.auth import router as auth_router
 from .routes.admin import router as admin_router
@@ -56,7 +56,9 @@ async def security_headers(request: Request, call_next):
 @app.on_event("startup")
 async def startup():
     await init_db()
-    if settings.DEMO_MODE:
+    # Seed the demo tenant only when the database is empty. Never overwrite staff
+    # passwords or authenticator secrets on every production container restart.
+    if settings.DEMO_MODE and await db.users.count_documents({}) == 0:
         from .seed_demo import main as seed_demo
         await seed_demo()
 
