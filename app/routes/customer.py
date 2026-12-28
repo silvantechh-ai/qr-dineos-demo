@@ -194,7 +194,10 @@ async def place_order(request:Request,payload:OrderIn):
     return {
         'ok':True,'order_no':order_no,'table_no':t['table_no'],
         'grand_total':total,'payment_method':payload.payment_method,
-        'payment_status':'pending','track_url':track_url
+        'payment_status':'pending','track_url':track_url,
+        'customer_name':doc['customer_name'],'items':order_items,
+        'subtotal':doc['subtotal'],'discount':discount,'gst':gst,
+        'note':doc['note']
     }
 
 @router.get('/api/customer/orders/{order_no}')
