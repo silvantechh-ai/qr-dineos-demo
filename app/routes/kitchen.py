@@ -4,6 +4,7 @@ from datetime import datetime,timezone,timedelta
 from ..database import db,redis
 from ..deps import require_role
 from ..services.order_notifications import notify_order_event
+from ..services.realtime import publish_order_event
 
 from zoneinfo import ZoneInfo
 IST=ZoneInfo('Asia/Kolkata')
@@ -59,6 +60,7 @@ async def update_status(request:Request,id:str,status:str=Form(...)):
     await db.orders.update_one({'_id':oid},{'$set':{'order_status':status,**({'served_at':now} if status=='served' else {})},'$push':{'status_history':{'status':status,'by':user['username'],'at':now}}})
     await db.audit_logs.insert_one({'user':user['username'],'role':user['role'],'action':'kitchen_order_status','detail':f"{o['order_no']} · Table {o['table_no']} · {o['order_status']} → {status}",'at':now})
     await notify_order_event('order_status',{**o,'order_status':status})
+    await publish_order_event('order_status',{**o,'order_status':status})
     return {'ok':True,'order_no':o['order_no'],'table_no':o['table_no'],'status':status}
 @router.get('/menu')
 async def kitchen_menu():
