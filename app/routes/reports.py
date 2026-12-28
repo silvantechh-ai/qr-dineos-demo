@@ -71,10 +71,19 @@ async def audit_logs():
 async def coupons():
     return [{**c,'_id':str(c['_id'])} async for c in db.coupons.find()]
 @router.post('/coupons')
-async def create_coupon(code:str=Form(...),percent:float=Form(...),min_amount:float=Form(0),is_active:bool=Form(True)):
+async def create_coupon(request:Request,code:str=Form(...),percent:float=Form(...),min_amount:float=Form(0),is_active:bool=Form(True)):
+    user=await require_role('admin')(request)
     if not 1<=percent<=90:raise HTTPException(400,'Percent 1-90')
+    if min_amount<0:raise HTTPException(400,'Minimum amount cannot be negative')
     code=code.strip().upper()
     if await db.coupons.find_one({'code':code}):raise HTTPException(409,'Coupon exists')
-    await db.coupons.insert_one({'code':code,'percent':percent,'min_amount':min_amount,'is_active':is_active});return {'ok':True}
+    await db.coupons.insert_one({'code':code,'percent':percent,'min_amount':min_amount,'is_active':is_active,'created_at':datetime.now(timezone.utc)})
+    await db.audit_logs.insert_one({'user':user['username'],'role':user['role'],'action':'create_coupon','detail':f'{code} · {percent}%','at':datetime.now(timezone.utc)})
+    return {'ok':True}
 @router.delete('/coupons/{code}')
-async def delete_coupon(code:str):await db.coupons.delete_one({'code':code.upper()});return {'ok':True}
+async def delete_coupon(request:Request,code:str):
+    user=await require_role('admin')(request)
+    result=await db.coupons.delete_one({'code':code.upper()})
+    if not result.deleted_count: raise HTTPException(404,'Coupon not found')
+    await db.audit_logs.insert_one({'user':user['username'],'role':user['role'],'action':'delete_coupon','detail':code.upper(),'at':datetime.now(timezone.utc)})
+    return {'ok':True}
