@@ -33,10 +33,24 @@ def parse_extras(raw):
 # Dashboard stats
 @router.get('/dashboard')
 async def dashboard():
-    return {'categories':await db.categories.count_documents({}),'menu_items':await db.menu_items.count_documents({}),
-    'tables':await db.tables.count_documents({}),'staff':await db.users.count_documents({}),
-    'available_items':await db.menu_items.count_documents({'is_available':True}),
-    'occupied_tables':await db.tables.count_documents({'status':'occupied'})}
+    # All dashboard figures are calculated from persisted MongoDB records.
+    kitchen_status = {
+        'new': await db.orders.count_documents({'order_status': 'placed'}),
+        'preparing': await db.orders.count_documents({'order_status': 'preparing'}),
+        'ready': await db.orders.count_documents({'order_status': 'ready'}),
+    }
+    return {
+        'categories': await db.categories.count_documents({}),
+        'menu_items': await db.menu_items.count_documents({}),
+        'tables': await db.tables.count_documents({}),
+        'staff': await db.users.count_documents({}),
+        'available_items': await db.menu_items.count_documents({'is_available': True}),
+        'occupied_tables': await db.tables.count_documents({'status': 'occupied'}),
+        'total_orders': await db.orders.count_documents({}),
+        'pending_orders': await db.orders.count_documents({'order_status': {'$in': ['placed', 'preparing', 'ready']}}),
+        'customers': len(await db.orders.distinct('mobile')),
+        'kitchen_status': kitchen_status,
+    }
 # Categories CRUD
 @router.get('/categories')
 async def list_categories(): return [clean(x) async for x in db.categories.find().sort('sort_order',1)]
