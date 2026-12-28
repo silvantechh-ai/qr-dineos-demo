@@ -34,6 +34,14 @@ async def health():return {'ok':True,'app':'QR DineOS Demo'}
 async def admin_login(request:Request):return templates.TemplateResponse(request,'login.html',{'role':'admin','title':'Admin Login','google':True})
 @app.get('/kitchen/login',response_class=HTMLResponse)
 async def kitchen_login(request:Request):return templates.TemplateResponse(request,'login.html',{'role':'kitchen','title':'Kitchen Login','google':False})
+
+@app.get('/admin/forgot-password',response_class=HTMLResponse)
+async def admin_forgot_password(request:Request):return templates.TemplateResponse(request,'login.html',{'role':'admin','title':'Admin Password Recovery','google':False})
+@app.get('/admin/verify-otp',response_class=HTMLResponse)
+async def admin_verify_otp(request:Request):return templates.TemplateResponse(request,'login.html',{'role':'admin','title':'Verify Recovery Code','google':False})
+@app.get('/admin/reset-password',response_class=HTMLResponse)
+async def admin_reset_password(request:Request):return templates.TemplateResponse(request,'login.html',{'role':'admin','title':'Create New Password','google':False})
+
 @app.get('/admin',response_class=HTMLResponse)
 async def admin_home(request:Request,user=Depends(require_role('admin'))):return templates.TemplateResponse(request,'admin.html',{'user':user})
 @app.get('/kitchen',response_class=HTMLResponse)
