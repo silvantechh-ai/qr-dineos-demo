@@ -61,6 +61,10 @@ async def notify_order_event(event: str, order: dict[str, Any]) -> None:
             f"Track: {payload['track_url']}"
         )
         recipients = {x for x in (settings.OWNER_WHATSAPP, settings.KITCHEN_WHATSAPP) if x}
+        if payload["mobile"]:
+            customer_message=(f"Hi {payload['customer_name']}, your order {payload['order_no']} has been received for Table {payload['table_no']}. "
+                f"Total: Rs.{payload['grand_total']}. Track your order here: {payload['track_url']}")
+            await _deliver(payload["mobile"],customer_message,payload)
     elif event == "order_status":
         message = (
             f"QR DineOS update: Order {payload['order_no']} is now "
