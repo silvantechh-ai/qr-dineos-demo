@@ -11,12 +11,31 @@ from .whatsapp_evolution import send_whatsapp
 log = logging.getLogger(__name__)
 
 
-async def notify_order_event(event: str, order: dict[str, Any]) -> None:
-    """Dispatch order events to n8n and configured WhatsApp recipients.
+async def _deliver(number: str, message: str, payload: dict[str, Any]) -> None:
+    if not number:
+        return
+    normalized = number if number.startswith("91") else f"91{number}"
+    if settings.N8N_ORDER_WEBHOOK_URL:
+        try:
+            async with httpx.AsyncClient(timeout=12) as client:
+                response = await client.post(
+                    settings.N8N_ORDER_WEBHOOK_URL,
+                    json={**payload, "mobile": normalized, "message": message},
+                    headers={"x-webhook-secret": settings.N8N_WEBHOOK_SECRET},
+                )
+                response.raise_for_status()
+            return
+        except Exception:
+            log.exception("n8n order event delivery failed; using direct WhatsApp")
+    try:
+        await send_whatsapp(normalized, message)
+    except Exception:
+        log.exception("WhatsApp delivery failed for %s", payload.get("order_no"))
 
-    Notification failures are logged and never roll back a successfully persisted order.
-    """
-    safe_order = {
+
+async def notify_order_event(event: str, order: dict[str, Any]) -> None:
+    """Send order events to the immediate n8n workflow or Evolution GO fallback."""
+    payload = {
         "event": event,
         "order_no": order.get("order_no"),
         "table_no": order.get("table_no"),
@@ -33,50 +52,24 @@ async def notify_order_event(event: str, order: dict[str, Any]) -> None:
         "track_url": order.get("track_url", ""),
     }
 
-    webhook_ok = False
-    if settings.N8N_WEBHOOK_URL:
-        try:
-            async with httpx.AsyncClient(timeout=12) as client:
-                response = await client.post(
-                    settings.N8N_WEBHOOK_URL,
-                    json=safe_order,
-                    headers={"x-webhook-secret": settings.N8N_WEBHOOK_SECRET},
-                )
-                response.raise_for_status()
-                webhook_ok = True
-        except Exception:
-            log.exception("n8n order notification failed for %s", safe_order["order_no"])
-
     if event == "new_order":
         message = (
-            f"NEW QR DineOS ORDER {safe_order['order_no']} | Table {safe_order['table_no']}\n"
-            f"Customer: {safe_order['customer_name']} ({safe_order['mobile']})\n"
-            + "\n".join(f"{x['qty']} x {x['name']}" for x in safe_order["items"])
-            + f"\nTotal: Rs.{safe_order['grand_total']} | {safe_order['payment_method'].upper()}"
+            f"NEW QR DineOS ORDER {payload['order_no']} | Table {payload['table_no']}\n"
+            f"Customer: {payload['customer_name']} ({payload['mobile']})\n"
+            + "\n".join(f"{x['qty']} x {x['name']}" for x in payload["items"])
+            + f"\nTotal: Rs.{payload['grand_total']} | {payload['payment_method'].upper()}\n"
+            f"Track: {payload['track_url']}"
         )
         recipients = {x for x in (settings.OWNER_WHATSAPP, settings.KITCHEN_WHATSAPP) if x}
     elif event == "order_status":
         message = (
-            f"QR DineOS update: Order {safe_order['order_no']} is now "
-            f"{safe_order['order_status'].upper()}. Table {safe_order['table_no']}."
+            f"QR DineOS update: Order {payload['order_no']} is now "
+            f"{payload['order_status'].upper()}. Table {payload['table_no']}. "
+            f"Track: {payload['track_url']}"
         )
-        recipients = {safe_order["mobile"]} if safe_order["mobile"] else set()
-    elif event == "table_closed":
-        message = (
-            f"Thank you for dining with us, {safe_order['customer_name']}! "
-            f"Order {safe_order['order_no']} is completed. We would appreciate your feedback."
-        )
-        recipients = {safe_order["mobile"]} if safe_order["mobile"] else set()
+        recipients = {payload["mobile"]} if payload["mobile"] else set()
     else:
         return
 
-    # n8n is the primary orchestrator; direct Evolution delivery is a fallback.
-    # When no webhook is configured, Evolution is used directly.
-    if webhook_ok:
-        return
     for recipient in recipients:
-        try:
-            number = recipient if recipient.startswith("91") else f"91{recipient}"
-            await send_whatsapp(number, message)
-        except Exception:
-            log.exception("WhatsApp notification failed for %s", safe_order["order_no"])
+        await _deliver(recipient, message, payload)
