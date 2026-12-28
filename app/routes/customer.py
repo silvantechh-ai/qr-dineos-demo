@@ -9,7 +9,7 @@ from ..config import settings
 from ..services.order_notifications import notify_order_event
 router=APIRouter(tags=['customer'])
 class OrderItem(BaseModel):
-    menu_item_id:str; qty:int=Field(ge=1,le=20); note:str=''
+    menu_item_id:str; qty:int=Field(ge=1,le=20); note:str=''; extras:list[str]=Field(default_factory=list)
 class OrderIn(BaseModel):
     customer_name:str=Field(min_length=2,max_length=60)
     mobile:str
@@ -41,7 +41,7 @@ async def menu():
     cats=[{'_id':str(c['_id']),'name':c['name']} async for c in db.categories.find().sort('sort_order',1)]
     items=[]
     async for x in db.menu_items.find({'is_available':True}):
-        items.append({'_id':str(x['_id']),'name':x['name'],'price':x['price'],'category_id':x['category_id'],'description':x.get('description',''),'is_veg':x['is_veg'],'image_url':x.get('image_url','')})
+        items.append({'_id':str(x['_id']),'name':x['name'],'price':x['price'],'category_id':x['category_id'],'description':x.get('description',''),'extras':x.get('extras',[]),'is_veg':x['is_veg'],'image_url':x.get('image_url','')})
     data={'categories':cats,'items':items}
     await redis.setex('cache:menu',300,json.dumps(data))  # 5 min cache
     return data
@@ -61,9 +61,14 @@ async def place_order(request:Request,payload:OrderIn):
         try: doc=await db.menu_items.find_one({'_id':ObjectId(it.menu_item_id),'is_available':True})
         except: doc=None
         if not doc: raise HTTPException(400,'One item is sold out or invalid. Refresh menu.')
-        # Price always from DB, never trust frontend price (mass assignment / price tampering protection)
-        line=round(doc['price']*it.qty,2); subtotal+=line
-        order_items.append({'menu_item_id':str(doc['_id']),'name':doc['name'],'price':doc['price'],'qty':it.qty,'note':it.note[:120],'is_veg':doc['is_veg'],'line_total':line})
+        # Base and extra prices are always read from MongoDB; browser prices are never trusted.
+        configured={str(x.get('name')):x for x in doc.get('extras',[]) if isinstance(x,dict)}
+        if len(set(it.extras))!=len(it.extras) or any(name not in configured for name in it.extras):
+            raise HTTPException(400,'One selected extra is invalid. Refresh the menu.')
+        selected_extras=[{'name':name,'price':round(float(configured[name].get('price',0)),2)} for name in it.extras]
+        extras_total=sum(x['price'] for x in selected_extras)
+        line=round((doc['price']+extras_total)*it.qty,2); subtotal+=line
+        order_items.append({'menu_item_id':str(doc['_id']),'name':doc['name'],'price':doc['price'],'extras':selected_extras,'qty':it.qty,'note':it.note[:120],'is_veg':doc['is_veg'],'line_total':line})
     discount=0;coupon=''
 
     if payload.coupon_code:
