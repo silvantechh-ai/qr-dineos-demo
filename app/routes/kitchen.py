@@ -30,8 +30,9 @@ def safe(o):
 @router.get('/profile')
 async def profile(request:Request):
     user=await require_role('kitchen','admin')(request)
-    return {'username':user.get('username','kitchen'),'role':'Kitchen','name':user.get('name',user.get('username','Kitchen Staff')),
-    'email':user.get('email',''),'mobile':user.get('mobile',''),'shift':user.get('shift','Day Shift'),'status':'On Duty'}
+    profile=await db.users.find_one({'username':user['username']},{'password_hash':0,'totp_secret':0}) or {}
+    return {'username':user.get('username','kitchen'),'role':user.get('role','kitchen'),'name':profile.get('name',user.get('username','Kitchen Staff')),
+    'email':profile.get('email',''),'mobile':profile.get('mobile',''),'shift':profile.get('shift','Day Shift'),'designation':profile.get('designation','Kitchen Staff'),'address':profile.get('address',''),'status':'On Duty'}
 @router.get('/orders')
 async def active_orders():
     cur=db.orders.find({'order_status':{'$in':['placed','preparing','ready']}}).sort('created_at',1)
