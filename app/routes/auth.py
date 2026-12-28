@@ -6,7 +6,7 @@ from ..security import verify_password,verify_totp,hash_password
 from ..deps import current_user
 from ..services.session import create_session,destroy_session
 from ..config import settings
-import httpx,urllib.parse
+import httpx,urllib.parse,secrets
 router=APIRouter(prefix='/api/auth',tags=['auth'])
 async def lock_check(username):
     return int(await redis.get(f'login_fail:{username}') or 0)>=5
@@ -14,7 +14,9 @@ async def fail(username):
     n=await redis.incr(f'login_fail:{username}'); await redis.expire(f'login_fail:{username}',900); return n
 async def finish_login(user,request):
     token,idle=await create_session(user,request.client.host if request.client else '',request.headers.get('user-agent',''))
-    await db.audit_logs.insert_one({'user':user['username'],'action':'login','role':user['role'],'at':datetime.now(timezone.utc)})
+    now=datetime.now(timezone.utc)
+    await db.users.update_one({'_id':user['_id']},{'$set':{'last_login':now}})
+    await db.audit_logs.insert_one({'user':user['username'],'action':'login','role':user['role'],'at':now})
     resp=JSONResponse({'ok':True,'role':user['role'],'redirect':'/admin' if user['role']=='admin' else '/kitchen'})
     resp.set_cookie(user['role']+'_session',token,max_age=idle,httponly=True,secure=settings.ENV=='production',samesite='lax',path='/')
     return resp
@@ -30,7 +32,15 @@ async def login(request:Request,username:str=Form(...),password:str=Form(...),to
 @router.post('/logout')
 async def logout(request:Request,role:str=Form('')):
     name=(role+'_session') if role in ('admin','kitchen','cashier','waiter') else 'session_id'
-    await destroy_session(request.cookies.get(name))
+    token=request.cookies.get(name)
+    if token:
+        from ..services.session import get_session
+        session=await get_session(token)
+        if session:
+            now=datetime.now(timezone.utc)
+            await db.audit_logs.insert_one({'user':session['username'],'action':'logout','role':session['role'],'at':now})
+            await db.users.update_one({'username':session['username']},{'$set':{'last_logout':now}})
+    await destroy_session(token)
     resp=JSONResponse({'ok':True,'message':'Logged out successfully'}); resp.delete_cookie(name,path='/',httponly=True,secure=settings.ENV=='production',samesite='lax'); resp.delete_cookie('session_id',path='/',httponly=True,secure=settings.ENV=='production',samesite='lax'); return resp
 @router.get('/google')
 async def google_login():
@@ -83,3 +93,42 @@ async def change_password(request:Request,role:str=Form(...),current_password:st
     if len(new_password)<8: raise HTTPException(400,'New password minimum 8 characters')
     await db.users.update_one({'_id':u['_id']},{'$set':{'password_hash':hash_password(new_password)}})
     return {'ok':True,'message':'Password changed successfully'}
+
+# Admin password recovery: OTP delivered through the configured Resend account.
+@router.post('/password/forgot')
+async def forgot_password(email:str=Form(...)):
+    address=email.strip().lower()
+    user=await db.users.find_one({'email':address,'role':'admin','is_active':True})
+    if user and settings.RESEND_API_KEY:
+        code=f"{secrets.randbelow(1000000):06d}"
+        await redis.setex(f"admin_pw_otp:{user['username']}",600,code)
+        async with httpx.AsyncClient(timeout=15) as c:
+            r=await c.post('https://api.resend.com/emails',
+                headers={'Authorization':f'Bearer {settings.RESEND_API_KEY}','Content-Type':'application/json'},
+                json={'from':settings.EMAIL_FROM,'to':[address],'subject':'QR DineOS password reset code',
+                      'html':f'<p>Your QR DineOS verification code is <strong>{code}</strong>.</p><p>It expires in 10 minutes. Ignore this email if you did not request it.</p>'})
+            if r.status_code>=400:
+                await redis.delete(f"admin_pw_otp:{user['username']}")
+                raise HTTPException(503,'Email delivery failed. Please try again later.')
+    return {'ok':True,'message':'If the admin account exists and email delivery is configured, a verification code has been sent.'}
+
+@router.post('/password/verify-otp')
+async def verify_password_otp(email:str=Form(...),otp:str=Form(...)):
+    user=await db.users.find_one({'email':email.strip().lower(),'role':'admin','is_active':True})
+    expected=await redis.get(f"admin_pw_otp:{user['username']}") if user else None
+    if not expected or not secrets.compare_digest(str(expected),otp.strip()):
+        raise HTTPException(400,'Invalid or expired verification code')
+    token=secrets.token_urlsafe(32)
+    await redis.delete(f"admin_pw_otp:{user['username']}")
+    await redis.setex(f"admin_pw_reset:{token}",600,user['username'])
+    return {'ok':True,'reset_token':token}
+
+@router.post('/password/reset')
+async def reset_password(reset_token:str=Form(...),new_password:str=Form(...)):
+    username=await redis.get(f"admin_pw_reset:{reset_token}")
+    if not username: raise HTTPException(400,'Reset session expired. Start again.')
+    if len(new_password)<10: raise HTTPException(400,'Password must be at least 10 characters')
+    await db.users.update_one({'username':username,'role':'admin'},{'$set':{'password_hash':hash_password(new_password)}})
+    await redis.delete(f"admin_pw_reset:{reset_token}")
+    await db.audit_logs.insert_one({'user':username,'action':'password_reset','role':'admin','at':datetime.now(timezone.utc)})
+    return {'ok':True,'message':'Password reset successfully. Please sign in.'}
