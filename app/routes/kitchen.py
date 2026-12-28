@@ -65,12 +65,14 @@ async def kitchen_menu():
     return [{'_id':str(x['_id']),'name':x['name'],'is_available':x['is_available'],'is_veg':x.get('is_veg',True),
     'image_url':x.get('image_url',''),'category_id':x.get('category_id','')} async for x in db.menu_items.find().sort('name',1)]
 @router.patch('/menu/{id}/availability')
-async def sold_out(id:str,is_available:bool=Form(...)):
+async def sold_out(request:Request,id:str,is_available:bool=Form(...)):
     try: oid=ObjectId(id)
     except: raise HTTPException(400,'Invalid id')
+    user=await require_role('kitchen','admin')(request)
     result=await db.menu_items.update_one({'_id':oid},{'$set':{'is_available':is_available}})
     if not result.matched_count: raise HTTPException(404,'Menu item not found')
     await redis.delete('cache:menu')
+    await db.audit_logs.insert_one({'user':user['username'],'role':user['role'],'action':'kitchen_menu_availability','detail':f'{id} · {is_available}','at':datetime.now(timezone.utc)})
     return {'ok':True}
 @router.get('/summary')
 async def summary():
