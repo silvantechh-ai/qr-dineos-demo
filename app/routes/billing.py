@@ -32,6 +32,7 @@ async def mark_paid(request:Request,id:str,method:str=Form('cod')):
     return {'ok':True}
 @admin.patch('/tables/{table_no}/mark-all-paid')
 async def mark_all(request:Request,table_no:int,method:str=Form('cod')):
+    if method not in ('cod','upi_counter','card_counter'): raise HTTPException(400,'Invalid method')
     user=await require_role('admin','cashier')(request)
     r=await db.orders.update_many({'table_no':table_no,'payment_status':'pending','order_status':{'$nin':['completed','cancelled']}},{'$set':{'payment_status':'paid','paid_method':method,'paid_by':user['username'],'paid_at':datetime.now(timezone.utc)}})
     return {'ok':True,'updated':r.modified_count}
