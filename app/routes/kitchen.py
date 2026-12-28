@@ -21,7 +21,7 @@ async def _business_window():
     if end<=start: end+=timedelta(days=1)
     return start,end,rest.get('opening_time','09:00'),rest.get('closing_time','23:00')
 
-router=APIRouter(prefix='/api/kitchen',tags=['kitchen'],dependencies=[Depends(require_role('kitchen'))])
+router=APIRouter(prefix='/api/kitchen',tags=['kitchen'],dependencies=[Depends(require_role('kitchen','admin'))])
 # Kitchen sees ONLY cooking data: no bill total, no customer mobile, no payment info
 def safe(o):
     return {'_id':str(o['_id']),'order_no':o['order_no'],'table_no':o['table_no'],
@@ -29,7 +29,7 @@ def safe(o):
     'note':o.get('note',''),'order_status':o['order_status'],'created_at':o['created_at'].isoformat() if hasattr(o['created_at'],'isoformat') else str(o['created_at'])}
 @router.get('/profile')
 async def profile(request:Request):
-    user=await require_role('kitchen')(request)
+    user=await require_role('kitchen','admin')(request)
     return {'username':user.get('username','kitchen'),'role':'Kitchen','name':user.get('name',user.get('username','Kitchen Staff')),
     'email':user.get('email',''),'mobile':user.get('mobile',''),'shift':user.get('shift','Day Shift'),'status':'On Duty'}
 @router.get('/orders')
