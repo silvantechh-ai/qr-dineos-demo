@@ -79,7 +79,8 @@ async def my_table(request:Request):
             'tagline':restaurant.get('tagline',''),
             'logo_url':restaurant.get('logo_url',''),
             'cover_url':restaurant.get('cover_url',''),
-            'phone':restaurant.get('phone','')
+            'phone':restaurant.get('phone',''),
+            'gst_percent':float(restaurant.get('gst_percent',5) or 0)
         }
     }
 
