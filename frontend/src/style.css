@@ -132,3 +132,16 @@
 .customer-cart-trigger{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;background:#1b2937;color:#e6edf5;padding:9px 12px;font-size:11px;font-weight:750;cursor:pointer}
 .customer-cart-trigger b{display:grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:20px;background:var(--lime);color:#17200e;font-size:10px}
 @media(max-width:760px){.customer-cart-trigger{padding:8px 10px}.customer-top{gap:8px;flex-wrap:wrap}}
+
+
+/* Complete customer ordering and permanent-table-session UX */
+.menu-search{display:block;width:100%;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#121c29;color:#f2f5f8;outline:none}
+.menu-search:focus{border-color:#a9d66b;box-shadow:0 0 0 3px #a9d66b20}
+.sold-out-badge{display:inline-flex;align-items:center;border:1px solid #b85c5c66;border-radius:20px;padding:7px 10px;background:#5b242433;color:#ffaaaa;font-size:10px;font-weight:850;letter-spacing:.4px}
+.food-card:has(.sold-out-badge){opacity:.78}
+.cart-item-thumb{width:48px;height:48px;object-fit:cover;border-radius:8px;margin-bottom:5px}
+.thank-you-panel{margin:18px 0;padding:18px;border:1px solid #8abf5c55;border-radius:13px;background:#213124;text-align:center}
+.thank-you-panel h2{margin:0 0 8px;color:#d8f3b4;font-size:19px}
+.thank-you-panel p{margin:0;color:#b8c9ad;font-size:12px;line-height:1.6}
+.customer-top .brand-mark img{width:100%;height:100%;object-fit:contain;border-radius:inherit}
+@media(max-width:680px){.menu-search{font-size:16px}.cart-item-thumb{width:42px;height:42px}}

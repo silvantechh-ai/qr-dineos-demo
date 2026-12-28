@@ -132,14 +132,22 @@ async def generate_tables(request:Request,count:int=Form(...)):
     return {'created':created}
 @router.post('/tables/{id}/regenerate-qr')
 async def regen_qr(request:Request,id:str):
-    user=await require_role('admin')(request)
-    token=secrets.token_urlsafe(24); result=await db.tables.update_one({'_id':oid(id)},{'$set':{'qr_token':token}})
-    if not result.matched_count: raise HTTPException(404,'Table not found')
-    await audit(user,'regenerate_table_qr',id); return {'qr_token':token}
+    # Printed table QR codes are permanent. Use the table disable/enable controls
+    # for access management; do not invalidate physical QR labels during billing close.
+    await require_role('admin')(request)
+    table=await db.tables.find_one({'_id':oid(id)})
+    if not table: raise HTTPException(404,'Table not found')
+    raise HTTPException(409,'Permanent table QR codes cannot be regenerated. Disable the table if access must be blocked.')
 @router.patch('/tables/{id}/status')
 async def table_status(request:Request,id:str,status:str=Form(...)):
     user=await require_role('admin')(request)
     if status not in ('free','occupied','billing','disabled'): raise HTTPException(400,'Invalid status')
+    table=await db.tables.find_one({'_id':oid(id)})
+    if not table: raise HTTPException(404,'Table not found')
+    if status=='free' and table.get('active_session_id'): raise HTTPException(409,'Close and settle this table from Billing before marking it free')
+    table=await db.tables.find_one({'_id':oid(id)})
+    if not table: raise HTTPException(404,'Table not found')
+    if status=='free' and table.get('active_session_id'): raise HTTPException(409,'Close and settle this table from Billing before marking it free')
     result=await db.tables.update_one({'_id':oid(id)},{'$set':{'status':status}})
     if not result.matched_count: raise HTTPException(404,'Table not found')
     await audit(user,'update_table_status',f'{id} · {status}'); return {'ok':True}

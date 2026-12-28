@@ -5,6 +5,7 @@ from ..database import db,redis
 from ..deps import require_role
 from ..services.order_notifications import notify_order_event
 from ..services.realtime import publish_order_event
+from ..services.admin_notifications import notify_admin, notify_kitchen
 
 from zoneinfo import ZoneInfo
 IST=ZoneInfo('Asia/Kolkata')
@@ -58,8 +59,8 @@ async def update_status(request:Request,id:str,status:str=Form(...)):
     user=await require_role('kitchen')(request)
     now=datetime.now(timezone.utc)
     await db.orders.update_one({'_id':oid},{'$set':{'order_status':status,**({'served_at':now} if status=='served' else {})},'$push':{'status_history':{'status':status,'by':user['username'],'at':now}}})
-    from ..services.admin_notifications import notify_admin
     await notify_admin('order.status', 'Kitchen order update', f"{o['order_no']} · Table {o['table_no']} is now {status}.", user['username'])
+    await notify_kitchen('order.status', 'Order status updated', f"{o['order_no']} · Table {o['table_no']} is now {status}.", user['username'])
     await db.audit_logs.insert_one({'user':user['username'],'role':user['role'],'action':'kitchen_order_status','detail':f"{o['order_no']} · Table {o['table_no']} · {o['order_status']} → {status}",'at':now})
     await notify_order_event('order_status',{**o,'order_status':status})
     await publish_order_event('order_status',{**o,'order_status':status})
@@ -89,3 +90,34 @@ async def summary():
     'ready':await db.orders.count_documents({'order_status':'ready'}),
     'served_today':len(served),'served_items':sum(i.get('qty',0) for o in served for i in o.get('items',[])),
     'business_date':str(start.date()),'opening_time':opening,'closing_time':closing,'timezone':'Asia/Kolkata (IST)'}
+
+
+@router.get('/notifications')
+async def list_kitchen_notifications(request:Request):
+    user=await require_role('kitchen','admin')(request)
+    rows=[]
+    async for item in db.kitchen_notifications.find().sort('created_at',-1).limit(60):
+        item['_id']=str(item['_id'])
+        item['is_read']=user['username'] in item.get('read_by',[])
+        item.pop('read_by',None)
+        item['created_at']=str(item.get('created_at',''))
+        rows.append(item)
+    return {'items':rows,'unread':sum(1 for item in rows if not item['is_read'])}
+
+@router.post('/notifications/{id}/read')
+async def mark_kitchen_notification_read(request:Request,id:str):
+    user=await require_role('kitchen','admin')(request)
+    try:
+        oid=ObjectId(id)
+    except Exception:
+        raise HTTPException(400,'Invalid notification id')
+    result=await db.kitchen_notifications.update_one({'_id':oid},{'$addToSet':{'read_by':user['username']}})
+    if not result.matched_count:
+        raise HTTPException(404,'Notification not found')
+    return {'ok':True}
+
+@router.post('/notifications/read-all')
+async def mark_all_kitchen_notifications_read(request:Request):
+    user=await require_role('kitchen','admin')(request)
+    await db.kitchen_notifications.update_many({}, {'$addToSet':{'read_by':user['username']}})
+    return {'ok':True}
