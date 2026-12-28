@@ -25,6 +25,7 @@ class OrderIn(BaseModel):
     items:list[OrderItem]
     note:str=''
     coupon_code:str=''
+    client_request_id:str=Field(default='',max_length=80)
 
 async def get_table(request:Request):
     session_id=request.cookies.get('dining_session')
@@ -108,6 +109,10 @@ async def menu():
 async def place_order(request:Request,payload:OrderIn):
     t=await get_table(request)
     session_id=request.cookies.get('dining_session')
+    if payload.client_request_id:
+        existing=await db.orders.find_one({'session_id':session_id,'client_request_id':payload.client_request_id})
+        if existing:
+            return {'ok':True,'order_no':existing['order_no'],'table_no':existing['table_no'],'grand_total':existing['grand_total'],'payment_method':existing['payment_method'],'payment_status':existing['payment_status'],'track_url':f"/order/{existing['order_no']}?token={existing['track_token']}",'customer_name':existing.get('customer_name',''),'items':existing.get('items',[]),'subtotal':existing.get('subtotal',existing['grand_total']),'discount':existing.get('discount',0),'gst':existing.get('gst',0),'note':existing.get('note','')}
     if payload.payment_method not in ('cod','online'):
         raise HTTPException(400,'Payment method must be cod or online')
     if not re.fullmatch(r'[6-9]\d{9}',payload.mobile.strip()):
@@ -167,7 +172,7 @@ async def place_order(request:Request,payload:OrderIn):
     now=datetime.now(timezone.utc)
     doc={
         'order_no':order_no,'table_no':t['table_no'],'table_id':str(t['_id']),
-        'session_id':session_id,'customer_name':payload.customer_name.strip(),
+        'session_id':session_id,'client_request_id':payload.client_request_id or None,'customer_name':payload.customer_name.strip(),
         'mobile':payload.mobile.strip(),'items':order_items,'subtotal':round(subtotal,2),
         'discount':discount,'coupon_code':coupon,'gst':gst,'grand_total':total,
         'payment_method':payload.payment_method,'payment_status':'pending',
@@ -177,24 +182,32 @@ async def place_order(request:Request,payload:OrderIn):
     }
     track_url=f'/order/{order_no}?token={track_token}'
     await db.orders.insert_one(doc)
+    # The order is persisted before ancillary notifications. A notification outage must not
+    # turn a successfully-created order into an ambiguous checkout failure for the guest.
     from ..services.admin_notifications import notify_admin,notify_kitchen
-    await notify_admin('order.new','New customer order',f"{order_no} · Table {t['table_no']} · ₹{total:.2f}",'Customer')
-    await notify_kitchen('order.new','New kitchen ticket',f"{order_no} · Table {t['table_no']} · {sum(x['qty'] for x in order_items)} item(s)")
-    await publish_order_event('new_order',doc)
-    await db.dining_sessions.update_one({'session_id':session_id},{'$set':{'last_order_at':now,'last_seen_at':now}})
-    await db.audit_logs.insert_one({
-        'user':f"customer:{payload.mobile.strip()[-4:]}",
-        'role':'customer','action':'order_placed',
-        'detail':f"{order_no} · Table {t['table_no']} · Rs.{total}",
-        'at':now
-    })
-    await redis.delete('cache:menu')
+    try: await notify_admin('order.new','New customer order',f"{order_no} · Table {t['table_no']} · ₹{total:.2f}",'Customer')
+    except Exception: pass
+    try: await notify_kitchen('order.new','New kitchen ticket',f"{order_no} · Table {t['table_no']} · {sum(x['qty'] for x in order_items)} item(s)")
+    except Exception: pass
+    try: await publish_order_event('new_order',doc)
+    except Exception: pass
+    try: await db.dining_sessions.update_one({'session_id':session_id},{'$set':{'last_order_at':now,'last_seen_at':now}})
+    except Exception: pass
+    try:
+        await db.audit_logs.insert_one({'user':f"customer:{payload.mobile.strip()[-4:]}",'role':'customer','action':'order_placed','detail':f"{order_no} · Table {t['table_no']} · Rs.{total}",'at':now})
+    except Exception: pass
+    try: await redis.delete('cache:menu')
+    except Exception: pass
     notification_order={**doc,'track_url':f"{settings.PUBLIC_BASE_URL.rstrip('/') if settings.PUBLIC_BASE_URL else str(request.base_url).rstrip('/')}{track_url}"}
-    await notify_order_event('new_order',notification_order)
+    try: await notify_order_event('new_order',notification_order)
+    except Exception: pass
     return {
         'ok':True,'order_no':order_no,'table_no':t['table_no'],
         'grand_total':total,'payment_method':payload.payment_method,
-        'payment_status':'pending','track_url':track_url
+        'payment_status':'pending','track_url':track_url,
+        'customer_name':doc['customer_name'],'items':order_items,
+        'subtotal':doc['subtotal'],'discount':discount,'gst':gst,
+        'note':doc['note']
     }
 
 @router.get('/api/customer/orders/{order_no}')
@@ -234,7 +247,7 @@ async def feedback(order_no:str,payload:FeedbackIn):
         raise HTTPException(409,'Feedback has already been submitted')
     if o.get('order_status') not in ('served','completed'):
         raise HTTPException(400,'Feedback is available after the order is served')
-    exp=o.get('track_expires_at')
+    exp=o.get('feedback_expires_at') or o.get('track_expires_at')
     if exp:
         if exp.tzinfo is None:
             exp=exp.replace(tzinfo=timezone.utc)
@@ -243,7 +256,7 @@ async def feedback(order_no:str,payload:FeedbackIn):
     now=datetime.now(timezone.utc)
     result=await db.orders.update_one(
         {'_id':o['_id'],'feedback':{'$exists':False}},
-        {'$set':{'feedback':{'rating':payload.rating,'message':payload.message[:500],'at':now}}}
+        {'$set':{'feedback':{'rating':payload.rating,'message':payload.message[:500],'at':now},'feedback_expires_at':now}}
     )
     if not result.modified_count:
         raise HTTPException(409,'Feedback has already been submitted')
