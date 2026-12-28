@@ -31,7 +31,7 @@ async def create_category(request:Request,name:str=Form(...),sort_order:int=Form
     user=await require_role('admin')(request)
     if await db.categories.find_one({'name':name}): raise HTTPException(409,'Category exists')
     r=await db.categories.insert_one({'name':name.strip(),'sort_order':sort_order,'created_at':datetime.now(timezone.utc)})
-    await audit(user,'create_category',name); return {'id':str(r.inserted_id)}
+    await redis.delete('cache:menu'); await audit(user,'create_category',name); return {'id':str(r.inserted_id)}
 @router.put('/categories/{id}')
 async def update_category(request:Request,id:str,name:str=Form(...),sort_order:int=Form(0)):
     user=await require_role('admin')(request)
@@ -190,7 +190,9 @@ async def delete_staff(request:Request,id:str):
     user=await require_role('admin')(request)
     target=await db.users.find_one({'_id':oid(id)})
     if target and target['username']==user['username']: raise HTTPException(400,'You cannot delete your own admin account')
-    await db.users.delete_one({'_id':oid(id)}); return {'ok':True}
+    result=await db.users.delete_one({'_id':oid(id)})
+    if not result.deleted_count: raise HTTPException(404,'Staff member not found')
+    await audit(user,'delete_staff',target['username'] if target else id); return {'ok':True}
 @router.get('/orders/live')
 async def live_orders():
     out=[]
