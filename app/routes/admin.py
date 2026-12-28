@@ -3,7 +3,7 @@ from fastapi import APIRouter,Depends,HTTPException,UploadFile,File,Form,Request
 from fastapi.responses import StreamingResponse
 from bson import ObjectId
 from datetime import datetime,timezone
-import io,secrets,qrcode,base64
+import io,secrets,qrcode,base64,json
 from ..database import db,redis
 from ..deps import require_role
 from ..security import hash_password,new_totp_secret,totp_uri
@@ -49,7 +49,7 @@ async def delete_category(request:Request,id:str):
 @router.get('/menu')
 async def list_menu(): return [clean(x) async for x in db.menu_items.find().sort('name',1)]
 @router.post('/menu')
-async def create_menu(request:Request,name:str=Form(...),price:float=Form(...),category_id:str=Form(...),description:str=Form(''),is_veg:bool=Form(True),is_available:bool=Form(True),image:UploadFile|None=File(None)):
+async def create_menu(request:Request,name:str=Form(...),price:float=Form(...),category_id:str=Form(...),description:str=Form(''),extras:str=Form('[]'),is_veg:bool=Form(True),is_available:bool=Form(True),image:UploadFile|None=File(None)):
     user=await require_role('admin')(request)
     if price<0: raise HTTPException(400,'Invalid price')
     if not await db.categories.find_one({'_id':oid(category_id)}): raise HTTPException(400,'Select a valid category')
@@ -59,7 +59,10 @@ async def create_menu(request:Request,name:str=Form(...),price:float=Form(...),c
         data=await image.read()
         if len(data)>2*1024*1024: raise HTTPException(400,'Image max 2MB')
         image_url='data:'+image.content_type+';base64,'+base64.b64encode(data).decode()
-    doc={'name':name.strip(),'price':price,'category_id':category_id,'description':description,'is_veg':is_veg,'is_available':is_available,'image_url':image_url,'created_at':datetime.now(timezone.utc)}
+    try: extra_list=json.loads(extras or '[]')
+    except Exception: raise HTTPException(400,'Extras must be valid JSON')
+    if not isinstance(extra_list,list) or any(not isinstance(x,dict) or not str(x.get('name','')).strip() or float(x.get('price',-1))<0 for x in extra_list): raise HTTPException(400,'Each extra needs a name and non-negative price')
+    doc={'name':name.strip(),'price':price,'category_id':category_id,'description':description,'extras':extra_list,'is_veg':is_veg,'is_available':is_available,'image_url':image_url,'created_at':datetime.now(timezone.utc)}
     r=await db.menu_items.insert_one(doc); await redis.delete('cache:menu'); await audit(user,'create_menu_item',name); return {'id':str(r.inserted_id),'image_url':image_url}
 @router.patch('/menu/{id}/availability')
 async def toggle_menu(request:Request,id:str,is_available:bool=Form(...)):
@@ -68,11 +71,14 @@ async def toggle_menu(request:Request,id:str,is_available:bool=Form(...)):
     if not result.matched_count: raise HTTPException(404,'Menu item not found')
     await redis.delete('cache:menu'); await audit(user,'toggle_menu_availability',f'{id} · {is_available}'); return {'ok':True}
 @router.put('/menu/{id}')
-async def update_menu(request:Request,id:str,name:str=Form(...),price:float=Form(...),category_id:str=Form(...),description:str=Form(''),is_veg:bool=Form(True),is_available:bool=Form(True),image:UploadFile|None=File(None)):
+async def update_menu(request:Request,id:str,name:str=Form(...),price:float=Form(...),category_id:str=Form(...),description:str=Form(''),extras:str=Form('[]'),is_veg:bool=Form(True),is_available:bool=Form(True),image:UploadFile|None=File(None)):
     user=await require_role('admin')(request)
     if price<0: raise HTTPException(400,'Invalid price')
     if not await db.categories.find_one({'_id':oid(category_id)}): raise HTTPException(400,'Select a valid category')
-    upd={'name':name,'price':price,'category_id':category_id,'description':description,'is_veg':is_veg,'is_available':is_available}
+    try: extra_list=json.loads(extras or '[]')
+    except Exception: raise HTTPException(400,'Extras must be valid JSON')
+    if not isinstance(extra_list,list) or any(not isinstance(x,dict) or not str(x.get('name','')).strip() or float(x.get('price',-1))<0 for x in extra_list): raise HTTPException(400,'Each extra needs a name and non-negative price')
+    upd={'name':name,'price':price,'category_id':category_id,'description':description,'extras':extra_list,'is_veg':is_veg,'is_available':is_available}
     if image and image.filename:
         if image.content_type not in ('image/jpeg','image/png','image/webp'): raise HTTPException(400,'Only JPG/PNG/WEBP allowed')
         data=await image.read()
