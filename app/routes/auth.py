@@ -17,7 +17,8 @@ async def finish_login(user,request):
     now=datetime.now(timezone.utc)
     await db.users.update_one({'_id':user['_id']},{'$set':{'last_login':now}})
     await db.audit_logs.insert_one({'user':user['username'],'action':'login','role':user['role'],'at':now})
-    resp=JSONResponse({'ok':True,'role':user['role'],'redirect':'/admin' if user['role']=='admin' else '/kitchen'})
+    redirect = '/admin' if user['role']=='admin' else '/admin/billing' if user['role']=='cashier' else '/kitchen'
+    resp=JSONResponse({'ok':True,'role':user['role'],'redirect':redirect})
     resp.set_cookie(user['role']+'_session',token,max_age=idle,httponly=True,secure=settings.ENV=='production',samesite='lax',path='/')
     return resp
 @router.post('/login')
