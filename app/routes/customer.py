@@ -82,7 +82,11 @@ async def place_order(request:Request,payload:OrderIn):
 
         discount=round(subtotal*cp['percent']/100,2);coupon=cp['code']
 
-    taxable=subtotal-discount;gst=round(taxable*0.05,2);total=round(taxable+gst,2)
+    taxable=subtotal-discount
+    restaurant=await db.restaurant.find_one({'_id':'main'}) or {}
+    gst_rate=float(restaurant.get('gst_percent',5) or 0)
+    if not 0<=gst_rate<=100: gst_rate=5
+    gst=round(taxable*gst_rate/100,2);total=round(taxable+gst,2)
     # Daily order number: ORD-20261227-1001 style counter in Redis
     counter_key=f"order_counter:{date.today().isoformat()}"
     seq=await redis.incr(counter_key)
@@ -112,7 +116,7 @@ async def track(order_no:str,token:str):
     if exp:
         if exp.tzinfo is None: exp=exp.replace(tzinfo=timezone.utc)
         if exp<datetime.now(timezone.utc): raise HTTPException(410,'Tracking link expired. Thank you for dining with us!')
-    return {'customer_name':o.get('customer_name',''),'feedback_done':bool(o.get('feedback')),'order_no':o['order_no'],'table_no':o['table_no'],'items':o['items'],'grand_total':o['grand_total'],'payment_method':o['payment_method'],'payment_status':o['payment_status'],'order_status':o['order_status'],'created_at':str(o['created_at']),'completed_at':str(o.get('completed_at','')),'status_history':[{'status':h.get('status',''),'at':str(h.get('at',''))} for h in o.get('status_history',[])]}
+    return {'customer_name':o.get('customer_name',''),'feedback_done':bool(o.get('feedback')),'order_no':o['order_no'],'table_no':o['table_no'],'items':o['items'],'subtotal':o.get('subtotal',o['grand_total']),'discount':o.get('discount',0),'gst':o.get('gst',0),'grand_total':o['grand_total'],'payment_method':o['payment_method'],'payment_status':o['payment_status'],'order_status':o['order_status'],'created_at':str(o['created_at']),'completed_at':str(o.get('completed_at','')),'status_history':[{'status':h.get('status',''),'at':str(h.get('at',''))} for h in o.get('status_history',[])]}
 
 
 class FeedbackIn(BaseModel):
