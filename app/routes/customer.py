@@ -95,6 +95,8 @@ async def place_order(request:Request,payload:OrderIn):
     'status_history':[{'status':'placed','at':datetime.now(timezone.utc)}],'created_at':datetime.now(timezone.utc)}
     track_url=f'/order/{order_no}?token={track_token}'
     await db.orders.insert_one(doc)
+    from ..services.admin_notifications import notify_admin
+    await notify_admin('order.new', 'New customer order', f"{order_no} · Table {t['table_no']} · ₹{total:.2f}", 'Customer')
     await publish_order_event('new_order', doc)
     await db.tables.update_one({'_id':t['_id']},{'$set':{'status':'occupied'}})
     await db.audit_logs.insert_one({'user':f"customer:{payload.mobile.strip()[-4:]}",'role':'customer','action':'order_placed','detail':f"{order_no} · Table {t['table_no']} · Rs.{total}",'at':datetime.now(timezone.utc)})
