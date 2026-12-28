@@ -22,6 +22,8 @@ jobs:
         run: pip install -r requirements.txt
       - name: Compile backend
         run: python -m compileall -q app
+      - name: Run backend unit tests
+        run: python -m unittest discover -s tests -v
 
   frontend:
     runs-on: ubuntu-latest
