@@ -145,3 +145,112 @@
 .thank-you-panel p{margin:0;color:#b8c9ad;font-size:12px;line-height:1.6}
 .customer-top .brand-mark img{width:100%;height:100%;object-fit:contain;border-radius:inherit}
 @media(max-width:680px){.menu-search{font-size:16px}.cart-item-thumb{width:42px;height:42px}}
+
+
+/* QR DineOS visual system polish — shared layout, motion, focus and loading */
+:root{
+  --surface-glass:rgba(20,29,43,.82);
+  --surface-raised:#192536;
+  --glow-lime:0 0 0 1px rgba(199,243,107,.16),0 10px 34px rgba(126,176,70,.10);
+  --glow-cyan:0 0 0 1px rgba(113,216,208,.14),0 12px 36px rgba(65,165,164,.10);
+  --ease-ui:cubic-bezier(.2,.75,.25,1);
+}
+html{scroll-behavior:smooth;scroll-padding-top:90px}
+body{background-image:radial-gradient(ellipse at 12% 0%,rgba(113,216,208,.075),transparent 34%),radial-gradient(ellipse at 88% 4%,rgba(199,243,107,.065),transparent 32%),linear-gradient(180deg,#0b1019 0%,#0b0e16 55%,#0a1018 100%)}
+button,a,input,select,textarea{ -webkit-tap-highlight-color:transparent }
+button{transition:transform .18s var(--ease-ui),border-color .18s ease,background .18s ease,box-shadow .18s ease,color .18s ease}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+button:disabled{cursor:not-allowed;opacity:.62;transform:none!important;box-shadow:none!important}
+.primary,.secondary,.kds-action,.add-btn{position:relative;overflow:hidden}
+.primary{box-shadow:0 7px 24px rgba(161,205,96,.12)}
+.primary:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 10px 30px rgba(161,205,96,.22),0 0 0 1px rgba(199,243,107,.18)}
+.secondary:hover:not(:disabled),.tiny:hover:not(:disabled){transform:translateY(-1px);border-color:rgba(199,243,107,.42);box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.panel,.stat,.login-panel,.dialog-card,.kds-ticket,.food-card,.track-card,.cart-panel{
+  transition:border-color .22s ease,box-shadow .22s ease,transform .22s var(--ease-ui);
+}
+.panel,.stat{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.panel:hover{border-color:rgba(159,190,205,.20)}
+.stat:hover{transform:translateY(-2px);box-shadow:var(--glow-cyan)}
+.food-card:hover,.kds-ticket:hover{transform:translateY(-2px);border-color:rgba(199,243,107,.28);box-shadow:var(--glow-lime)}
+.nav-item{transition:background .18s ease,color .18s ease,transform .18s ease}
+.nav-item:hover{transform:translateX(2px)}
+.nav-item.active{box-shadow:inset 2px 0 0 var(--lime),0 0 24px rgba(199,243,107,.055)}
+.content{animation:page-enter .32s var(--ease-ui) both}
+@keyframes page-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.login-page{background:radial-gradient(ellipse at 50% 0%,rgba(113,216,208,.12),transparent 45%),radial-gradient(ellipse at 90% 90%,rgba(199,243,107,.075),transparent 36%),#0b0e16}
+.login-panel{border:1px solid rgba(173,197,213,.14);background:linear-gradient(145deg,rgba(24,35,51,.96),rgba(15,22,34,.98));box-shadow:0 28px 90px rgba(0,0,0,.42),0 0 55px rgba(113,216,208,.045);animation:login-enter .48s var(--ease-ui) both}
+@keyframes login-enter{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.login-panel .brand{margin-bottom:28px}
+.login-panel h1{letter-spacing:-.035em}
+.login-panel input,.dialog-field input,.dialog-field select,.dialog-field textarea,.profile-grid input,.cart-panel input,.cart-panel select,.cart-panel textarea{
+  transition:border-color .18s ease,box-shadow .18s ease,background .18s ease;
+}
+.login-panel input:focus,.dialog-field input:focus,.dialog-field select:focus,.dialog-field textarea:focus,.profile-grid input:focus,.cart-panel input:focus,.cart-panel select:focus,.cart-panel textarea:focus{
+  border-color:rgba(199,243,107,.72);box-shadow:0 0 0 3px rgba(199,243,107,.10);outline:none
+}
+.login-foot{border-top:1px solid var(--line);padding-top:16px}
+.session-check{text-align:center;display:grid;justify-items:center;gap:12px}
+.session-check .brand{justify-self:start;width:100%;text-align:left}
+.session-check h2{margin:8px 0 0;font:750 19px Manrope}
+.session-check p{margin:0}
+.loading-orb{width:38px;height:38px;border-radius:50%;border:3px solid rgba(199,243,107,.15);border-top-color:var(--lime);border-right-color:var(--cyan);animation:orb-spin .8s linear infinite;box-shadow:0 0 22px rgba(199,243,107,.13)}
+@keyframes orb-spin{to{transform:rotate(360deg)}}
+.button-spinner{display:inline-block;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-2px;margin-right:8px;animation:orb-spin .65s linear infinite}
+button[aria-busy=true]{pointer-events:none}
+.header-popover{animation:popover-enter .16s var(--ease-ui) both;transform-origin:top right}
+@keyframes popover-enter{from{opacity:0;transform:translateY(-5px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.dialog-backdrop{backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);animation:fade-in .18s ease both}
+.dialog-card{animation:dialog-enter .22s var(--ease-ui) both}
+@keyframes dialog-enter{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes fade-in{from{opacity:0}to{opacity:1}}
+.banner{animation:banner-enter .22s var(--ease-ui) both}
+@keyframes banner-enter{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+.toolbar{position:relative}
+.toolbar .search{flex:1;min-width:180px}
+.toolbar .search input{width:100%}
+.table-wrap{border:1px solid var(--line);border-radius:12px;overflow:auto}
+table{min-width:620px}
+thead th{position:sticky;top:0;z-index:1;background:#182333}
+tbody tr{transition:background .16s ease}
+tbody tr:hover{background:rgba(113,216,208,.045)}
+.empty-state{border:1px dashed rgba(153,174,193,.22);border-radius:13px;padding:30px 18px;text-align:center;color:var(--muted);background:rgba(19,27,40,.45)}
+.status,.live-pill{white-space:nowrap}
+.customer-hero{background:radial-gradient(ellipse at 82% 20%,rgba(199,243,107,.11),transparent 38%),linear-gradient(125deg,rgba(21,35,46,.96),rgba(16,24,35,.96));border:1px solid rgba(199,243,107,.11);box-shadow:0 18px 55px rgba(0,0,0,.18)}
+.customer-menu{align-items:stretch}
+.food-card{min-width:0}
+.food-image img{transition:transform .45s var(--ease-ui)}
+.food-card:hover .food-image img{transform:scale(1.045)}
+.cart-panel{box-shadow:0 18px 55px rgba(0,0,0,.22)}
+.track-card{box-shadow:0 24px 80px rgba(0,0,0,.30),0 0 35px rgba(113,216,208,.035)}
+.kds-ticket{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.kds-action:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 24px rgba(199,243,107,.13)}
+:focus:not(:focus-visible){outline:none}
+@media(max-width:680px){
+  .sidebar{position:sticky;top:0;z-index:30;padding:10px 12px;background:rgba(12,18,28,.96);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+  .sidebar .brand{justify-content:flex-start}
+  .sidebar .brand>div:last-child{display:block}
+  .sidebar nav{margin-top:8px;padding-bottom:2px;scrollbar-width:thin}
+  .nav-item{font-size:11px;min-height:38px}
+  .nav-item svg{display:block}
+  .main{min-width:0}
+  .topbar{position:sticky;top:0;z-index:20;background:rgba(11,16,25,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+  .content{padding:14px 12px 36px}
+  .panel{min-width:0}
+  .kds-board{overflow-x:auto;grid-template-columns:repeat(4,minmax(255px,1fr))}
+  .customer-layout{padding:16px 12px}
+  .login-panel{width:min(100% - 28px,440px)}
+}
+@media(max-width:420px){
+  .topbar{gap:8px}
+  .topbar h1{font-size:19px}
+  .top-right{gap:5px}
+  .profile-trigger{min-width:34px}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat{padding:11px}
+  .stat strong{font-size:21px}
+  .login-panel{padding:22px 18px}
+  .dialog-actions{gap:8px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
