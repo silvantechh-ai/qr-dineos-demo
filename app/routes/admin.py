@@ -33,17 +33,21 @@ async def create_category(request:Request,name:str=Form(...),sort_order:int=Form
     r=await db.categories.insert_one({'name':name.strip(),'sort_order':sort_order,'created_at':datetime.now(timezone.utc)})
     await audit(user,'create_category',name); return {'id':str(r.inserted_id)}
 @router.put('/categories/{id}')
-async def update_category(id:str,name:str=Form(...),sort_order:int=Form(0)):
-    await db.categories.update_one({'_id':oid(id)},{'$set':{'name':name,'sort_order':sort_order}}); return {'ok':True}
+async def update_category(request:Request,id:str,name:str=Form(...),sort_order:int=Form(0)):
+    user=await require_role('admin')(request)
+    await db.categories.update_one({'_id':oid(id)},{'$set':{'name':name.strip(),'sort_order':sort_order}})
+    await audit(user,'update_category',f'{id}: {name.strip()}'); return {'ok':True}
 @router.delete('/categories/{id}')
-async def delete_category(id:str):
+async def delete_category(request:Request,id:str):
+    user=await require_role('admin')(request)
     if await db.menu_items.count_documents({'category_id':id}): raise HTTPException(409,'Category has menu items')
-    await db.categories.delete_one({'_id':oid(id)}); return {'ok':True}
+    await db.categories.delete_one({'_id':oid(id)}); await audit(user,'delete_category',id); return {'ok':True}
 # Menu CRUD + validated image upload (jpg/png/webp, max 2MB, stored as data check only; save file to static/uploads)
 @router.get('/menu')
 async def list_menu(): return [clean(x) async for x in db.menu_items.find().sort('name',1)]
 @router.post('/menu')
-async def create_menu(name:str=Form(...),price:float=Form(...),category_id:str=Form(...),description:str=Form(''),is_veg:bool=Form(True),is_available:bool=Form(True),image:UploadFile|None=File(None)):
+async def create_menu(request:Request,name:str=Form(...),price:float=Form(...),category_id:str=Form(...),description:str=Form(''),is_veg:bool=Form(True),is_available:bool=Form(True),image:UploadFile|None=File(None)):
+    user=await require_role('admin')(request)
     if price<0: raise HTTPException(400,'Invalid price')
     image_url=''
     if image and image.filename:
@@ -52,39 +56,58 @@ async def create_menu(name:str=Form(...),price:float=Form(...),category_id:str=F
         if len(data)>2*1024*1024: raise HTTPException(400,'Image max 2MB')
         image_url='data:'+image.content_type+';base64,'+base64.b64encode(data).decode()
     doc={'name':name.strip(),'price':price,'category_id':category_id,'description':description,'is_veg':is_veg,'is_available':is_available,'image_url':image_url,'created_at':datetime.now(timezone.utc)}
-    r=await db.menu_items.insert_one(doc); await redis.delete('cache:menu'); return {'id':str(r.inserted_id),'image_url':image_url}
+    r=await db.menu_items.insert_one(doc); await redis.delete('cache:menu'); await audit(user,'create_menu_item',f"{name.strip()}; price={price}"); return {'id':str(r.inserted_id),'image_url':image_url}
 @router.patch('/menu/{id}/availability')
-async def toggle_menu(id:str,is_available:bool=Form(...)):
-    await db.menu_items.update_one({'_id':oid(id)},{'$set':{'is_available':is_available}}); await redis.delete('cache:menu'); return {'ok':True}
+async def toggle_menu(request:Request,id:str,is_available:bool=Form(...)):
+    user=await require_role('admin')(request)
+    result=await db.menu_items.update_one({'_id':oid(id)},{'$set':{'is_available':is_available}})
+    if not result.matched_count: raise HTTPException(404,'Menu item not found')
+    await redis.delete('cache:menu'); await audit(user,'menu_availability_changed',f'{id}; available={is_available}'); return {'ok':True}
 @router.put('/menu/{id}')
-async def update_menu(id:str,name:str=Form(...),price:float=Form(...),category_id:str=Form(...),description:str=Form(''),is_veg:bool=Form(True),is_available:bool=Form(True),image:UploadFile|None=File(None)):
+async def update_menu(request:Request,id:str,name:str=Form(...),price:float=Form(...),category_id:str=Form(...),description:str=Form(''),is_veg:bool=Form(True),is_available:bool=Form(True),image:UploadFile|None=File(None)):
+    user=await require_role('admin')(request)
+    if price<0: raise HTTPException(400,'Invalid price')
     upd={'name':name,'price':price,'category_id':category_id,'description':description,'is_veg':is_veg,'is_available':is_available}
     if image and image.filename:
         if image.content_type not in ('image/jpeg','image/png','image/webp'): raise HTTPException(400,'Only JPG/PNG/WEBP allowed')
         data=await image.read()
         if len(data)>2*1024*1024: raise HTTPException(400,'Image max 2MB')
         upd['image_url']='data:'+image.content_type+';base64,'+base64.b64encode(data).decode()
-    await db.menu_items.update_one({'_id':oid(id)},{'$set':upd}); await redis.delete('cache:menu'); return {'ok':True}
+    result=await db.menu_items.update_one({'_id':oid(id)},{'$set':upd})
+    if not result.matched_count: raise HTTPException(404,'Menu item not found')
+    await redis.delete('cache:menu'); await audit(user,'update_menu_item',f'{id}; {name}; price={price}'); return {'ok':True}
 @router.delete('/menu/{id}')
-async def delete_menu(id:str): await db.menu_items.delete_one({'_id':oid(id)}); await redis.delete('cache:menu'); return {'ok':True}
+async def delete_menu(request:Request,id:str):
+    user=await require_role('admin')(request)
+    result=await db.menu_items.delete_one({'_id':oid(id)})
+    if not result.deleted_count: raise HTTPException(404,'Menu item not found')
+    await redis.delete('cache:menu'); await audit(user,'delete_menu_item',id); return {'ok':True}
 # Tables + QR
 @router.get('/tables')
 async def list_tables(): return [clean(x) async for x in db.tables.find().sort('table_no',1)]
 @router.post('/tables/generate')
-async def generate_tables(count:int=Form(...)):
+async def generate_tables(request:Request,count:int=Form(...)):
+    user=await require_role('admin')(request)
     if not 1<=count<=200: raise HTTPException(400,'Count 1-200')
     created=0
     for n in range(1,count+1):
         if not await db.tables.find_one({'table_no':n}):
             await db.tables.insert_one({'table_no':n,'qr_token':secrets.token_urlsafe(16),'status':'free','created_at':datetime.now(timezone.utc)}); created+=1
+    await audit(user,'generate_tables',f'created={created}')
     return {'created':created}
 @router.post('/tables/{id}/regenerate-qr')
-async def regen_qr(id:str):
-    token=secrets.token_urlsafe(16); await db.tables.update_one({'_id':oid(id)},{'$set':{'qr_token':token}}); return {'qr_token':token}
+async def regen_qr(request:Request,id:str):
+    user=await require_role('admin')(request)
+    token=secrets.token_urlsafe(24); result=await db.tables.update_one({'_id':oid(id)},{'$set':{'qr_token':token}})
+    if not result.matched_count: raise HTTPException(404,'Table not found')
+    await audit(user,'regenerate_table_qr',id); return {'qr_token':token}
 @router.patch('/tables/{id}/status')
-async def table_status(id:str,status:str=Form(...)):
+async def table_status(request:Request,id:str,status:str=Form(...)):
+    user=await require_role('admin')(request)
     if status not in ('free','occupied','billing','disabled'): raise HTTPException(400,'Invalid status')
-    await db.tables.update_one({'_id':oid(id)},{'$set':{'status':status}}); return {'ok':True}
+    result=await db.tables.update_one({'_id':oid(id)},{'$set':{'status':status}})
+    if not result.matched_count: raise HTTPException(404,'Table not found')
+    await audit(user,'update_table_status',f'{id}; status={status}'); return {'ok':True}
 @router.get('/tables/{id}/qr.png')
 async def table_qr(id:str,request:Request):
     t=await db.tables.find_one({'_id':oid(id)})
@@ -96,19 +119,29 @@ async def table_qr(id:str,request:Request):
 @router.get('/staff')
 async def list_staff(): return [clean(x) async for x in db.users.find({},{'password_hash':0,'totp_secret':0})]
 @router.post('/staff')
-async def create_staff(username:str=Form(...),email:str=Form(...),password:str=Form(...),role:str=Form(...)):
+async def create_staff(request:Request,username:str=Form(...),email:str=Form(...),password:str=Form(...),role:str=Form(...)):
+    user=await require_role('admin')(request)
+    if len(password)<8: raise HTTPException(400,'Staff password minimum 8 characters')
     if role not in ('kitchen','cashier','waiter','admin'): raise HTTPException(400,'Invalid role')
     if await db.users.find_one({'$or':[{'username':username},{'email':email.lower()}]}): raise HTTPException(409,'Username/email exists')
     secret=new_totp_secret()
     await db.users.insert_one({'username':username,'email':email.lower(),'role':role,'password_hash':hash_password(password),'totp_secret':secret,'is_active':True,'created_at':datetime.now(timezone.utc)})
+    await audit(user,'create_staff',f'{username}; role={role}')
     return {'ok':True,'totp_secret':secret,'totp_uri':totp_uri(secret,username),'note':'Show this 2FA secret to staff once only'}
 @router.patch('/staff/{id}/active')
-async def staff_active(id:str,is_active:bool=Form(...)):
-    await db.users.update_one({'_id':oid(id)},{'$set':{'is_active':is_active}}); return {'ok':True}
+async def staff_active(request:Request,id:str,is_active:bool=Form(...)):
+    user=await require_role('admin')(request)
+    result=await db.users.update_one({'_id':oid(id)},{'$set':{'is_active':is_active}})
+    if not result.matched_count: raise HTTPException(404,'Staff member not found')
+    await audit(user,'update_staff_active',f'{id}; active={is_active}'); return {'ok':True}
 @router.post('/staff/{id}/reset-2fa')
-async def reset_2fa(id:str):
-    u=await db.users.find_one({'_id':oid(id)}); secret=new_totp_secret()
+async def reset_2fa(request:Request,id:str):
+    user=await require_role('admin')(request)
+    u=await db.users.find_one({'_id':oid(id)})
+    if not u: raise HTTPException(404,'Staff member not found')
+    secret=new_totp_secret()
     await db.users.update_one({'_id':oid(id)},{'$set':{'totp_secret':secret}})
+    await audit(user,'reset_staff_2fa',u['username'])
     return {'totp_secret':secret,'totp_uri':totp_uri(secret,u['username'])}
 
 
@@ -137,20 +170,23 @@ async def update_restaurant(request:Request,name:str=Form(...),tagline:str=Form(
     await db.restaurant.update_one({'_id':'main'},{'$set':doc},{'upsert':True})
     await audit(user,'update_restaurant_profile',name); return {'ok':True}
 @router.put('/staff/{id}')
-async def update_staff(id:str,name:str=Form(''),email:str=Form(...),mobile:str=Form(''),role:str=Form(...),shift:str=Form('Day Shift'),is_active:bool=Form(True),password:str=Form('')):
+async def update_staff(request:Request,id:str,name:str=Form(''),email:str=Form(...),mobile:str=Form(''),role:str=Form(...),shift:str=Form('Day Shift'),is_active:bool=Form(True),password:str=Form('')):
+    user=await require_role('admin')(request)
     if role not in ('kitchen','cashier','waiter','admin'): raise HTTPException(400,'Invalid role')
     upd={'name':name,'email':email.lower(),'mobile':mobile,'role':role,'shift':shift,'is_active':is_active}
     if password:
         if len(password)<8: raise HTTPException(400,'Staff password minimum 8 characters')
         upd['password_hash']=hash_password(password)
-    await db.users.update_one({'_id':oid(id)},{'$set':upd})
+    result=await db.users.update_one({'_id':oid(id)},{'$set':upd})
+    if not result.matched_count: raise HTTPException(404,'Staff member not found')
+    await audit(user,'update_staff',f'{id}; role={role}; active={is_active}; password_reset={bool(password)}')
     return {'ok':True,'message':'Staff updated'+(' and password reset' if password else '')}
 @router.delete('/staff/{id}')
 async def delete_staff(request:Request,id:str):
     user=await require_role('admin')(request)
     target=await db.users.find_one({'_id':oid(id)})
     if target and target['username']==user['username']: raise HTTPException(400,'You cannot delete your own admin account')
-    await db.users.delete_one({'_id':oid(id)}); return {'ok':True}
+    await db.users.delete_one({'_id':oid(id)}); await audit(user,'delete_staff',target['username'] if target else id); return {'ok':True}
 @router.get('/orders/live')
 async def live_orders():
     out=[]
