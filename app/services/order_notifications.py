@@ -14,7 +14,8 @@ log = logging.getLogger(__name__)
 async def _deliver(number: str, message: str, payload: dict[str, Any]) -> None:
     if not number:
         return
-    normalized = number if number.startswith("91") else f"91{number}"
+    digits = "".join(ch for ch in number if ch.isdigit())
+    normalized = digits if digits.startswith("91") else f"91{digits}"
     if settings.N8N_ORDER_WEBHOOK_URL:
         try:
             async with httpx.AsyncClient(timeout=12) as client:
