@@ -234,7 +234,7 @@ async def feedback(order_no:str,payload:FeedbackIn):
         raise HTTPException(409,'Feedback has already been submitted')
     if o.get('order_status') not in ('served','completed'):
         raise HTTPException(400,'Feedback is available after the order is served')
-    exp=o.get('track_expires_at')
+    exp=o.get('feedback_expires_at') or o.get('track_expires_at')
     if exp:
         if exp.tzinfo is None:
             exp=exp.replace(tzinfo=timezone.utc)
@@ -243,7 +243,7 @@ async def feedback(order_no:str,payload:FeedbackIn):
     now=datetime.now(timezone.utc)
     result=await db.orders.update_one(
         {'_id':o['_id'],'feedback':{'$exists':False}},
-        {'$set':{'feedback':{'rating':payload.rating,'message':payload.message[:500],'at':now}}}
+        {'$set':{'feedback':{'rating':payload.rating,'message':payload.message[:500],'at':now},'feedback_expires_at':now}}
     )
     if not result.modified_count:
         raise HTTPException(409,'Feedback has already been submitted')
