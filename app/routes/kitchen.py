@@ -35,7 +35,7 @@ async def profile(request:Request):
     'email':profile.get('email',''),'mobile':profile.get('mobile',''),'shift':profile.get('shift','Day Shift'),'designation':profile.get('designation','Kitchen Staff'),'address':profile.get('address',''),'status':'On Duty'}
 @router.get('/orders')
 async def active_orders():
-    cur=db.orders.find({'order_status':{'$in':['placed','preparing','ready']}}).sort('created_at',1)
+    cur=db.orders.find({'order_status':{'$in':['placed','preparing','ready','served']}}).sort('created_at',1)
     return [safe(o) async for o in cur]
 ALLOWED={'placed':['preparing','cancelled'],'preparing':['ready'],'ready':['served'],'served':[],'cancelled':[]}
 @router.patch('/orders/{id}/status')
