@@ -63,7 +63,7 @@ async def qr_landing(token:str):
     else:
         await db.dining_sessions.update_one({'session_id':session_id},{'$set':{'last_seen_at':now}})
     resp=RedirectResponse('/menu',status_code=307)
-    resp.set_cookie('dining_session',session_id,max_age=12*3600,httponly=True,samesite='lax',secure=settings.COOKIE_SECURE,path='/')
+    resp.set_cookie('dining_session',session_id,max_age=12*3600,httponly=True,samesite='lax',secure=settings.ENV.lower()=='production',path='/')
     # Retire the legacy QR-token cookie; the permanent QR token is never used as a session credential.
     resp.delete_cookie('table_token',path='/')
     return resp
