@@ -106,6 +106,7 @@ async def forgot_password(email:str=Form(...)):
     if user and settings.RESEND_API_KEY:
         code=f"{secrets.randbelow(1000000):06d}"
         await redis.setex(f"admin_pw_otp:{user['username']}",600,code)
+        await redis.delete(f"admin_pw_otp_fail:{user['username']}")
         async with httpx.AsyncClient(timeout=15) as c:
             r=await c.post('https://api.resend.com/emails',
                 headers={'Authorization':f'Bearer {settings.RESEND_API_KEY}','Content-Type':'application/json'},
