@@ -7,6 +7,7 @@ from datetime import timedelta
 from ..database import db
 from ..deps import require_role
 from ..config import settings
+from ..services.automation import trigger_feedback
 admin=APIRouter(prefix='/api/admin/billing',tags=['billing'],dependencies=[Depends(require_role('admin','cashier'))])
 pay=APIRouter(tags=['payment'])
 def clean(o):
@@ -27,14 +28,19 @@ async def table_bill(table_no:int):
 async def mark_paid(request:Request,id:str,method:str=Form('cod')):
     if method not in ('cod','upi_counter','card_counter'):raise HTTPException(400,'Invalid method')
     user=await require_role('admin','cashier')(request)
-    r=await db.orders.update_one({'_id':ObjectId(id),'payment_status':'pending'},{'$set':{'payment_status':'paid','paid_method':method,'paid_by':user['username'],'paid_at':datetime.now(timezone.utc)}})
+    now=datetime.now(timezone.utc)
+    r=await db.orders.update_one({'_id':ObjectId(id),'payment_status':'pending'},{'$set':{'payment_status':'paid','paid_method':method,'paid_by':user['username'],'paid_at':now}})
     if not r.modified_count:raise HTTPException(400,'Order not pending')
+    order=await db.orders.find_one({'_id':ObjectId(id)})
+    await db.audit_logs.insert_one({'user':user['username'],'role':user['role'],'action':'payment_marked_paid','detail':f"{order['order_no']} · Table {order['table_no']} · {method}",'at':now})
     return {'ok':True}
 @admin.patch('/tables/{table_no}/mark-all-paid')
 async def mark_all(request:Request,table_no:int,method:str=Form('cod')):
     if method not in ('cod','upi_counter','card_counter'): raise HTTPException(400,'Invalid method')
     user=await require_role('admin','cashier')(request)
-    r=await db.orders.update_many({'table_no':table_no,'payment_status':'pending','order_status':{'$nin':['completed','cancelled']}},{'$set':{'payment_status':'paid','paid_method':method,'paid_by':user['username'],'paid_at':datetime.now(timezone.utc)}})
+    now=datetime.now(timezone.utc)
+    r=await db.orders.update_many({'table_no':table_no,'payment_status':'pending','order_status':{'$nin':['completed','cancelled']}},{'$set':{'payment_status':'paid','paid_method':method,'paid_by':user['username'],'paid_at':now}})
+    await db.audit_logs.insert_one({'user':user['username'],'role':user['role'],'action':'table_marked_all_paid','detail':f'Table {table_no} · {r.modified_count} order(s) · {method}','at':now})
     return {'ok':True,'updated':r.modified_count}
 @admin.post('/tables/{table_no}/close')
 async def close_table(request:Request,table_no:int):
@@ -42,16 +48,23 @@ async def close_table(request:Request,table_no:int):
     pending=await db.orders.count_documents({'table_no':table_no,'payment_status':'pending','order_status':{'$nin':['completed','cancelled']}})
     if pending:raise HTTPException(400,f'{pending} order(s) payment pending. Collect payment first.')
     now=datetime.now(timezone.utc)
+    closing_orders=[o async for o in db.orders.find({'table_no':table_no,'order_status':{'$nin':['completed','cancelled']}})]
     await db.orders.update_many({'table_no':table_no,'order_status':{'$nin':['completed','cancelled']}},{'$set':{'order_status':'completed','completed_at':now,'track_expires_at':now},'$push':{'status_history':{'status':'completed','by':user['username'],'at':now}}})
     # Rotate QR token on close so the old QR and any stale table cookie are invalid.
     await db.tables.update_one({'table_no':table_no},{'$set':{'status':'free','closed_at':now,'qr_token':secrets.token_urlsafe(24)}})
     await db.audit_logs.insert_one({'user':user['username'],'action':'table_closed','role':user['role'],'detail':f'Table {table_no} settled; QR token rotated and tracking expired','at':now})
+    for order in closing_orders:
+        try: await trigger_feedback(order)
+        except Exception: pass
     return {'ok':True,'message':f'Table {table_no} closed, QR session expired, table is fresh and free'}
 @admin.patch('/orders/{id}/cancel')
 async def cancel(request:Request,id:str,reason:str=Form(...)):
     user=await require_role('admin','cashier')(request);o=await db.orders.find_one({'_id':ObjectId(id)})
     if not o or o['payment_status']=='paid':raise HTTPException(400,'Paid order cannot cancel. Refund required.')
-    await db.orders.update_one({'_id':ObjectId(id)},{'$set':{'order_status':'cancelled','cancel_reason':reason,'cancelled_by':user['username']}});return {'ok':True}
+    now=datetime.now(timezone.utc)
+    await db.orders.update_one({'_id':ObjectId(id)},{'$set':{'order_status':'cancelled','cancel_reason':reason,'cancelled_by':user['username']},'$push':{'status_history':{'status':'cancelled','by':user['username'],'at':now}}})
+    await db.audit_logs.insert_one({'user':user['username'],'role':user['role'],'action':'order_cancelled','detail':f"{o['order_no']} · Table {o['table_no']} · {reason[:160]}",'at':now})
+    return {'ok':True}
 @pay.post('/api/customer/payment/{order_no}/create')
 async def create_pay(order_no:str,token:str):
     if not settings.RAZORPAY_KEY_ID:raise HTTPException(503,'Razorpay not configured in .env')
