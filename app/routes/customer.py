@@ -99,8 +99,10 @@ async def track(order_no:str,token:str):
     o=await db.orders.find_one({'order_no':order_no,'track_token':token})
     if not o: raise HTTPException(404,'Order not found')
     exp=o.get('track_expires_at')
-    if exp and exp.replace(tzinfo=timezone.utc)<datetime.now(timezone.utc): raise HTTPException(410,'Tracking link expired. Thank you for dining with us!')
-    return {'customer_name':o.get('customer_name',''),'feedback_done':bool(o.get('feedback')),'order_no':o['order_no'],'table_no':o['table_no'],'items':o['items'],'grand_total':o['grand_total'],'payment_method':o['payment_method'],'payment_status':o['payment_status'],'order_status':o['order_status'],'created_at':str(o['created_at']),'status_history':[{'status':h.get('status',''),'at':str(h.get('at',''))} for h in o.get('status_history',[])]}
+    if exp:
+        if exp.tzinfo is None: exp=exp.replace(tzinfo=timezone.utc)
+        if exp<datetime.now(timezone.utc): raise HTTPException(410,'Tracking link expired. Thank you for dining with us!')
+    return {'customer_name':o.get('customer_name',''),'feedback_done':bool(o.get('feedback')),'order_no':o['order_no'],'table_no':o['table_no'],'items':o['items'],'grand_total':o['grand_total'],'payment_method':o['payment_method'],'payment_status':o['payment_status'],'order_status':o['order_status'],'created_at':str(o['created_at']),'completed_at':str(o.get('completed_at','')),'status_history':[{'status':h.get('status',''),'at':str(h.get('at',''))} for h in o.get('status_history',[])]}
 
 
 class FeedbackIn(BaseModel):
@@ -109,5 +111,13 @@ class FeedbackIn(BaseModel):
 async def feedback(order_no:str,payload:FeedbackIn):
     o=await db.orders.find_one({'order_no':order_no,'track_token':payload.token})
     if not o: raise HTTPException(404,'Order not found')
-    await db.orders.update_one({'_id':o['_id']},{'$set':{'feedback':{'rating':payload.rating,'message':payload.message[:500],'at':datetime.now(timezone.utc)},'track_expires_at':datetime.now(timezone.utc)+timedelta(minutes=2)}})
+    if o.get('feedback'): raise HTTPException(409,'Feedback has already been submitted')
+    if o.get('order_status') not in ('served','completed'): raise HTTPException(400,'Feedback is available after the order is served')
+    exp=o.get('track_expires_at')
+    if exp:
+        if exp.tzinfo is None: exp=exp.replace(tzinfo=timezone.utc)
+        if exp<datetime.now(timezone.utc): raise HTTPException(410,'Feedback link expired')
+    result=await db.orders.update_one({'_id':o['_id'],'feedback':{'$exists':False}},{'$set':{'feedback':{'rating':payload.rating,'message':payload.message[:500],'at':datetime.now(timezone.utc)}}})
+    if not result.modified_count: raise HTTPException(409,'Feedback has already been submitted')
+    await db.feedback.insert_one({'order_no':o['order_no'],'table_no':o['table_no'],'rating':payload.rating,'comment':payload.message[:500],'source':'customer_tracking','created_at':datetime.now(timezone.utc)})
     return {'ok':True,'message':'Thank you for your feedback!'}
