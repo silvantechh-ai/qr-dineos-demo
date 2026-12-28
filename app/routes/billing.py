@@ -63,9 +63,14 @@ async def mark_paid(request:Request,id:str,method:str=Form('cod')):
     except Exception:
         raise HTTPException(400,'Invalid order id')
     user=await require_role('admin','cashier')(request)
+    existing=await db.orders.find_one({'_id':oid})
+    if not existing or existing.get('payment_status')!='pending' or existing.get('order_status')=='cancelled':
+        raise HTTPException(400,'Order is not pending or cannot be settled')
+    if existing.get('payment_method')=='online':
+        raise HTTPException(400,'Online payments must be verified by Razorpay and cannot be marked paid manually')
     now=datetime.now(timezone.utc)
     r=await db.orders.update_one(
-        {'_id':oid,'payment_status':'pending','order_status':{'$nin':['cancelled']}},
+        {'_id':oid,'payment_status':'pending','order_status':{'$nin':['cancelled']},'payment_method':{'$ne':'online'}},
         {'$set':{'payment_status':'paid','paid_method':method,'paid_by':user['username'],'paid_at':now}}
     )
     if not r.modified_count:
@@ -83,9 +88,12 @@ async def mark_all(request:Request,table_no:int,method:str=Form('cod')):
     if not table:
         raise HTTPException(404,'Table not found')
     user=await require_role('admin','cashier')(request)
+    online_pending=await db.orders.count_documents({**_session_query(table),'payment_status':'pending','payment_method':'online'})
+    if online_pending:
+        raise HTTPException(400,'Online payment is still pending. Razorpay must verify it before the full table can be marked paid.')
     now=datetime.now(timezone.utc)
     r=await db.orders.update_many(
-        {**_session_query(table),'payment_status':'pending'},
+        {**_session_query(table),'payment_status':'pending','payment_method':{'$ne':'online'}},
         {'$set':{'payment_status':'paid','paid_method':method,'paid_by':user['username'],'paid_at':now}}
     )
     await db.audit_logs.insert_one({'user':user['username'],'role':user['role'],'action':'table_marked_all_paid','detail':f"Table {table_no} · {r.modified_count} order(s) · {method}",'at':now})
@@ -102,6 +110,9 @@ async def close_table(request:Request,table_no:int):
     pending=await db.orders.count_documents({**query,'payment_status':'pending'})
     if pending:
         raise HTTPException(400,f'{pending} order(s) still have pending payment. Collect payment first.')
+    unserved=await db.orders.count_documents({**query,'order_status':{'$ne':'served'}})
+    if unserved:
+        raise HTTPException(400,f'{unserved} order(s) are not served yet. Complete kitchen service before closing the table.')
     now=datetime.now(timezone.utc)
     closing_orders=[o async for o in db.orders.find(query)]
     await db.orders.update_many(
