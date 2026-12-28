@@ -43,6 +43,8 @@ async def qr_landing(token:str):
     t=await db.tables.find_one({'qr_token':token})
     if not t or t.get('status')=='disabled':
         raise HTTPException(404,'Invalid or disabled table QR')
+    if t.get('status')=='billing':
+        raise HTTPException(409,'This table is being settled. Please ask staff for assistance.')
     now=datetime.now(timezone.utc)
     session_id=t.get('active_session_id') if t.get('status')=='occupied' else None
     session=await db.dining_sessions.find_one({'session_id':session_id,'status':'active'}) if session_id else None
@@ -108,7 +110,7 @@ async def place_order(request:Request,payload:OrderIn):
     session_id=request.cookies.get('dining_session')
     if payload.payment_method not in ('cod','online'):
         raise HTTPException(400,'Payment method must be cod or online')
-    if not re.fullmatch(r'[6-9]\\d{9}',payload.mobile.strip()):
+    if not re.fullmatch(r'[6-9]\d{9}',payload.mobile.strip()):
         raise HTTPException(400,'Enter valid 10-digit mobile number')
     if not payload.items:
         raise HTTPException(400,'Cart is empty')
