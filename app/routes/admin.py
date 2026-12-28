@@ -145,6 +145,9 @@ async def table_status(request:Request,id:str,status:str=Form(...)):
     table=await db.tables.find_one({'_id':oid(id)})
     if not table: raise HTTPException(404,'Table not found')
     if status=='free' and table.get('active_session_id'): raise HTTPException(409,'Close and settle this table from Billing before marking it free')
+    table=await db.tables.find_one({'_id':oid(id)})
+    if not table: raise HTTPException(404,'Table not found')
+    if status=='free' and table.get('active_session_id'): raise HTTPException(409,'Close and settle this table from Billing before marking it free')
     result=await db.tables.update_one({'_id':oid(id)},{'$set':{'status':status}})
     if not result.matched_count: raise HTTPException(404,'Table not found')
     await audit(user,'update_table_status',f'{id} · {status}'); return {'ok':True}
