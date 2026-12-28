@@ -5,6 +5,7 @@ from pydantic import BaseModel,Field
 from datetime import datetime,timezone,date,timedelta
 import json,re,secrets
 from ..database import db,redis
+from ..config import settings
 from ..services.order_notifications import notify_order_event
 router=APIRouter(tags=['customer'])
 class OrderItem(BaseModel):
@@ -80,7 +81,7 @@ async def place_order(request:Request,payload:OrderIn):
     counter_key=f"order_counter:{date.today().isoformat()}"
     seq=await redis.incr(counter_key)
     if seq==1: await redis.expire(counter_key,172800)
-    order_no=f"ORD-{1000+seq}"
+    order_no=f"ORD-{date.today().strftime('%Y%m%d')}-{1000+seq}"
     track_token=secrets.token_urlsafe(18)
     doc={'order_no':order_no,'table_no':t['table_no'],'table_id':str(t['_id']),'customer_name':payload.customer_name.strip(),'mobile':payload.mobile.strip(),
     'items':order_items,'subtotal':subtotal,'discount':discount,'coupon_code':coupon,'gst':gst,'grand_total':total,'payment_method':payload.payment_method,
@@ -91,7 +92,7 @@ async def place_order(request:Request,payload:OrderIn):
     await db.tables.update_one({'_id':t['_id']},{'$set':{'status':'occupied'}})
     await db.audit_logs.insert_one({'user':f"customer:{payload.mobile.strip()[-4:]}",'role':'customer','action':'order_placed','detail':f"{order_no} · Table {t['table_no']} · Rs.{total}",'at':datetime.now(timezone.utc)})
     await redis.delete('cache:menu')
-    notification_order={**doc,'track_url':track_url}
+    notification_order={**doc,'track_url':f"{settings.PUBLIC_BASE_URL.rstrip('/') if settings.PUBLIC_BASE_URL else str(request.base_url).rstrip('/')}{track_url}"}
     await notify_order_event('new_order',notification_order)
     return {'ok':True,'order_no':order_no,'table_no':t['table_no'],'grand_total':total,'payment_method':payload.payment_method,'payment_status':'pending','track_url':track_url}
 @router.get('/api/customer/orders/{order_no}')
