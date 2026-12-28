@@ -16,6 +16,20 @@ def clean(d):
     d=dict(d); d['_id']=str(d['_id']); return d
 async def audit(user,action,detail=''):
     await db.audit_logs.insert_one({'user':user['username'],'action':action,'detail':detail,'at':datetime.now(timezone.utc)})
+def parse_extras(raw):
+    try: items=json.loads(raw or '[]')
+    except Exception: raise HTTPException(400,'Extras must be valid JSON')
+    if not isinstance(items,list) or len(items)>20: raise HTTPException(400,'Extras must be a list with at most 20 entries')
+    normalized=[]
+    for item in items:
+        if not isinstance(item,dict) or not str(item.get('name','')).strip() or len(str(item.get('name','')))>60:
+            raise HTTPException(400,'Each extra needs a name (maximum 60 characters)')
+        try: price=float(item.get('price',-1))
+        except (TypeError,ValueError): raise HTTPException(400,'Extra prices must be numeric')
+        if price<0 or price>100000: raise HTTPException(400,'Extra price is out of range')
+        normalized.append({'name':str(item['name']).strip(),'price':round(price,2)})
+    if len({x['name'].casefold() for x in normalized})!=len(normalized): raise HTTPException(400,'Extra names must be unique per item')
+    return normalized
 # Dashboard stats
 @router.get('/dashboard')
 async def dashboard():
@@ -59,9 +73,7 @@ async def create_menu(request:Request,name:str=Form(...),price:float=Form(...),c
         data=await image.read()
         if len(data)>2*1024*1024: raise HTTPException(400,'Image max 2MB')
         image_url='data:'+image.content_type+';base64,'+base64.b64encode(data).decode()
-    try: extra_list=json.loads(extras or '[]')
-    except Exception: raise HTTPException(400,'Extras must be valid JSON')
-    if not isinstance(extra_list,list) or any(not isinstance(x,dict) or not str(x.get('name','')).strip() or float(x.get('price',-1))<0 for x in extra_list): raise HTTPException(400,'Each extra needs a name and non-negative price')
+    extra_list=parse_extras(extras)
     doc={'name':name.strip(),'price':price,'category_id':category_id,'description':description,'extras':extra_list,'is_veg':is_veg,'is_available':is_available,'image_url':image_url,'created_at':datetime.now(timezone.utc)}
     r=await db.menu_items.insert_one(doc); await redis.delete('cache:menu'); await audit(user,'create_menu_item',name); return {'id':str(r.inserted_id),'image_url':image_url}
 @router.patch('/menu/{id}/availability')
@@ -75,9 +87,7 @@ async def update_menu(request:Request,id:str,name:str=Form(...),price:float=Form
     user=await require_role('admin')(request)
     if price<0: raise HTTPException(400,'Invalid price')
     if not await db.categories.find_one({'_id':oid(category_id)}): raise HTTPException(400,'Select a valid category')
-    try: extra_list=json.loads(extras or '[]')
-    except Exception: raise HTTPException(400,'Extras must be valid JSON')
-    if not isinstance(extra_list,list) or any(not isinstance(x,dict) or not str(x.get('name','')).strip() or float(x.get('price',-1))<0 for x in extra_list): raise HTTPException(400,'Each extra needs a name and non-negative price')
+    extra_list=parse_extras(extras)
     upd={'name':name,'price':price,'category_id':category_id,'description':description,'extras':extra_list,'is_veg':is_veg,'is_available':is_available}
     if image and image.filename:
         if image.content_type not in ('image/jpeg','image/png','image/webp'): raise HTTPException(400,'Only JPG/PNG/WEBP allowed')
