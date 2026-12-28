@@ -49,7 +49,7 @@ async def notify_order_event(event: str, order: dict[str, Any]) -> None:
             {"name": item.get("name"), "qty": item.get("qty"), "note": item.get("note", "")}
             for item in order.get("items", [])
         ],
-        "track_url": order.get("track_url", ""),
+        "track_url": order.get("track_url") or (settings.PUBLIC_BASE_URL.rstrip("/") + "/order/" + str(order.get("order_no")) + "?token=" + str(order.get("track_token")) if settings.PUBLIC_BASE_URL and order.get("track_token") else ""),
     }
 
     if event == "new_order":
