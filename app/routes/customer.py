@@ -5,6 +5,7 @@ from pydantic import BaseModel,Field
 from datetime import datetime,timezone,date,timedelta
 import json,re,secrets
 from ..database import db,redis
+from ..services.order_notifications import notify_order_event
 router=APIRouter(tags=['customer'])
 class OrderItem(BaseModel):
     menu_item_id:str; qty:int=Field(ge=1,le=20); note:str=''
@@ -85,11 +86,14 @@ async def place_order(request:Request,payload:OrderIn):
     'items':order_items,'subtotal':subtotal,'discount':discount,'coupon_code':coupon,'gst':gst,'grand_total':total,'payment_method':payload.payment_method,
     'payment_status':'pending','order_status':'placed','note':payload.note[:200],'track_token':track_token,
     'status_history':[{'status':'placed','at':datetime.now(timezone.utc)}],'created_at':datetime.now(timezone.utc)}
+    track_url=f'/order/{order_no}?token={track_token}'
     await db.orders.insert_one(doc)
     await db.tables.update_one({'_id':t['_id']},{'$set':{'status':'occupied'}})
+    await db.audit_logs.insert_one({'user':f"customer:{payload.mobile.strip()[-4:]}",'role':'customer','action':'order_placed','detail':f"{order_no} · Table {t['table_no']} · Rs.{total}",'at':datetime.now(timezone.utc)})
     await redis.delete('cache:menu')
-    # Phase 4 kitchen websocket + Phase 5 payment will hook here. Online payment link creation in Phase 5.
-    return {'ok':True,'order_no':order_no,'table_no':t['table_no'],'grand_total':total,'payment_method':payload.payment_method,'payment_status':'pending','track_url':f'/order/{order_no}?token={track_token}'}
+    notification_order={**doc,'track_url':track_url}
+    await notify_order_event('new_order',notification_order)
+    return {'ok':True,'order_no':order_no,'table_no':t['table_no'],'grand_total':total,'payment_method':payload.payment_method,'payment_status':'pending','track_url':track_url}
 @router.get('/api/customer/orders/{order_no}')
 async def track(order_no:str,token:str):
     o=await db.orders.find_one({'order_no':order_no,'track_token':token})
