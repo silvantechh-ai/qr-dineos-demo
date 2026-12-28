@@ -34,6 +34,13 @@ async def profile(request:Request):
     profile=await db.users.find_one({'username':user['username']},{'password_hash':0,'totp_secret':0}) or {}
     return {'username':user.get('username','kitchen'),'role':user.get('role','kitchen'),'name':profile.get('name',user.get('username','Kitchen Staff')),
     'email':profile.get('email',''),'mobile':profile.get('mobile',''),'shift':profile.get('shift','Day Shift'),'designation':profile.get('designation','Kitchen Staff'),'address':profile.get('address',''),'status':'On Duty'}
+@router.put('/profile')
+async def update_profile(request:Request,name:str=Form(''),email:str=Form(''),mobile:str=Form(''),designation:str=Form('Kitchen Staff'),shift:str=Form('Day Shift'),address:str=Form('')):
+    user=await require_role('kitchen')(request)
+    await db.users.update_one({'username':user['username']},{'$set':{'name':name.strip(),'email':email.strip().lower(),'mobile':mobile.strip(),'designation':designation.strip(),'shift':shift.strip(),'address':address.strip()}})
+    await db.audit_logs.insert_one({'user':user['username'],'role':'kitchen','action':'update_kitchen_profile','detail':'Kitchen staff profile updated','at':datetime.now(timezone.utc)})
+    return {'ok':True}
+
 @router.get('/orders')
 async def active_orders():
     cur=db.orders.find({'order_status':{'$in':['placed','preparing','ready','served']}}).sort('created_at',1)
