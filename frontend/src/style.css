@@ -10,3 +10,19 @@
 
 .chart-row{margin:13px 0}.chart-label{display:flex;justify-content:space-between;gap:12px;color:#cbd4e1;font-size:12px;margin-bottom:7px}.chart-label b{color:#9eabbc;font-size:11px}.chart-track{height:8px;background:#222d3c;border-radius:20px;overflow:hidden}.chart-track i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#8bcf64,#c7f36b);min-width:4px}.empty-state{padding:28px 16px;text-align:center;color:#8f9aae;border:1px dashed rgba(255,255,255,.12);border-radius:12px;margin-top:14px}
 @media(max-width:760px){.sidebar{width:72px;padding:18px 8px}.brand{padding:0;justify-content:center}.brand>div:last-child,.workspace,.nav-item:not(.active),.secure span{display:none}.sidebar nav{margin-top:24px}.nav-item{justify-content:center;padding:13px 8px;font-size:0}.nav-item svg{flex:none}.main{margin-left:72px;width:calc(100% - 72px)}.topbar{padding:20px 16px;gap:10px}.content{padding:18px 14px 40px}.topbar h1{font-size:21px}.live-pill{display:none}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.kitchen-board{grid-template-columns:1fr;overflow:visible}.customer-layout{grid-template-columns:1fr}.cart-panel{position:static}.customer-menu{grid-template-columns:1fr}.profile-grid{grid-template-columns:1fr}}
+
+
+/* Accessible in-app admin dialogs */
+.dialog-backdrop{position:fixed;inset:0;z-index:1000;background:rgba(3,7,14,.76);backdrop-filter:blur(7px);display:grid;place-items:center;padding:20px}
+.dialog-card{width:min(100%,520px);max-height:min(88vh,760px);overflow:auto;background:#151e2b;border:1px solid #344255;border-radius:18px;padding:22px;box-shadow:0 28px 90px #000b}
+.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px}
+.dialog-head h2{font:700 18px Manrope;margin:0;color:#f1f5f9}
+.dialog-close{width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:#202a39;color:#dbe4ef;display:grid;place-items:center}
+.dialog-fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.dialog-field{display:grid;gap:7px;color:#b6c2d2;font-size:11px}
+.dialog-field input,.dialog-field select{width:100%;min-width:0;background:#0d1420;color:#f2f5fa;border:1px solid var(--line);border-radius:8px;padding:11px;outline:none}
+.dialog-field input:focus,.dialog-field select:focus{border-color:#a9d66b;box-shadow:0 0 0 3px #a9d66b20}
+.dialog-message{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;font-size:13px;line-height:1.65}
+.dialog-pre{font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;background:#0d1420;border:1px solid var(--line);border-radius:10px;padding:14px}
+.dialog-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:22px}
+@media(max-width:560px){.dialog-fields{grid-template-columns:1fr}.dialog-card{padding:17px}.dialog-actions>*{flex:1}}
