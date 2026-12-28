@@ -49,7 +49,7 @@ async def close_table(request:Request,table_no:int):
     if pending:raise HTTPException(400,f'{pending} order(s) payment pending. Collect payment first.')
     now=datetime.now(timezone.utc)
     closing_orders=[o async for o in db.orders.find({'table_no':table_no,'order_status':{'$nin':['completed','cancelled']}})]
-    await db.orders.update_many({'table_no':table_no,'order_status':{'$nin':['completed','cancelled']}},{'$set':{'order_status':'completed','completed_at':now,'track_expires_at':now},'$push':{'status_history':{'status':'completed','by':user['username'],'at':now}}})
+    await db.orders.update_many({'table_no':table_no,'order_status':{'$nin':['completed','cancelled']}},{'$set':{'order_status':'completed','completed_at':now,'track_expires_at':now+timedelta(hours=24)},'$push':{'status_history':{'status':'completed','by':user['username'],'at':now}}})
     # Rotate QR token on close so the old QR and any stale table cookie are invalid.
     await db.tables.update_one({'table_no':table_no},{'$set':{'status':'free','closed_at':now,'qr_token':secrets.token_urlsafe(24)}})
     await db.audit_logs.insert_one({'user':user['username'],'action':'table_closed','role':user['role'],'detail':f'Table {table_no} settled; QR token rotated and tracking expired','at':now})
