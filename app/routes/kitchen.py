@@ -3,6 +3,7 @@ from bson import ObjectId
 from datetime import datetime,timezone,timedelta
 from ..database import db,redis
 from ..deps import require_role
+from ..services.order_notifications import notify_order_event
 
 from zoneinfo import ZoneInfo
 IST=ZoneInfo('Asia/Kolkata')
@@ -47,7 +48,10 @@ async def update_status(request:Request,id:str,status:str=Form(...)):
     if status not in ALLOWED.get(o['order_status'],[]):
         raise HTTPException(400,f"Cannot move {o['order_status']} -> {status}")
     user=await require_role('kitchen')(request)
-    await db.orders.update_one({'_id':oid},{'$set':{'order_status':status,**({'served_at':datetime.now(timezone.utc)} if status=='served' else {})},'$push':{'status_history':{'status':status,'by':user['username'],'at':datetime.now(timezone.utc)}}})
+    now=datetime.now(timezone.utc)
+    await db.orders.update_one({'_id':oid},{'$set':{'order_status':status,**({'served_at':now} if status=='served' else {})},'$push':{'status_history':{'status':status,'by':user['username'],'at':now}}})
+    await db.audit_logs.insert_one({'user':user['username'],'role':user['role'],'action':'kitchen_order_status','detail':f"{o['order_no']} · Table {o['table_no']} · {o['order_status']} → {status}",'at':now})
+    await notify_order_event('order_status',{**o,'order_status':status})
     return {'ok':True,'order_no':o['order_no'],'table_no':o['table_no'],'status':status}
 @router.get('/menu')
 async def kitchen_menu():
@@ -57,7 +61,8 @@ async def kitchen_menu():
 async def sold_out(id:str,is_available:bool=Form(...)):
     try: oid=ObjectId(id)
     except: raise HTTPException(400,'Invalid id')
-    await db.menu_items.update_one({'_id':oid},{'$set':{'is_available':is_available}})
+    result=await db.menu_items.update_one({'_id':oid},{'$set':{'is_available':is_available}})
+    if not result.matched_count: raise HTTPException(404,'Menu item not found')
     await redis.delete('cache:menu')
     return {'ok':True}
 @router.get('/summary')
