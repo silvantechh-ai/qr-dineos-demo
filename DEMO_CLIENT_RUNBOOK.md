@@ -20,7 +20,14 @@ This branch refreshes the admin and kitchen experiences while retaining the exis
 5. Admin polls live orders, detects new orders and kitchen status changes, plays a browser sound alert, and displays recent staff activity plus order status timestamps.
 6. Customer tracking polls the order and shows the current progress and timestamped status history. Browsers may require the customer to interact with the page before sound alerts can play.
 7. Admin/cashier can verify counter-collected COD/UPI/card payments. Razorpay online payments continue to be verified by the existing payment verification flow.
-8. Table close is blocked while active payments remain pending. On close, orders are completed, customer tracking links expire immediately, a final status event is recorded, the old QR token is rotated, and the table returns to free status. Downloading that table's QR afterwards produces the new QR.
+8. Table close is blocked while active payments remain pending. On close, orders are completed, the old QR token is rotated immediately, and the table returns to free status. The completed tracking receipt and feedback form remain available for 24 hours before the tracking link expires. Downloading that table's QR afterwards produces the new QR.
+
+## WhatsApp notification workflows
+
+- Import and activate n8n/order-events-workflow.json for immediate order confirmations and Kitchen status updates.
+- Import and activate n8n/feedback-workflow.json for delayed post-settlement feedback requests.
+- Configure N8N_ORDER_WEBHOOK_URL and N8N_WEBHOOK_URL separately in Voroa, plus the shared webhook secret and Evolution GO environment values.
+- Configure OWNER_WHATSAPP, KITCHEN_WHATSAPP and PUBLIC_BASE_URL in Voroa.
 
 ## Required environment for password recovery
 
