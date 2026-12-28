@@ -13,6 +13,7 @@ from .routes.kitchen import router as kitchen_router
 from .routes.billing import admin as billing_router, pay as payment_router
 from .routes.automation import router as automation_router
 from .routes.reports import router as reports_router
+from .routes.realtime import router as realtime_router
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = BASE_DIR / "frontend" / "dist"
@@ -39,6 +40,7 @@ for router in (
     payment_router,
     automation_router,
     reports_router,
+    realtime_router,
 ):
     app.include_router(router)
 
