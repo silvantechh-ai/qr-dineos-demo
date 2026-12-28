@@ -1,14 +1,53 @@
-# Deploy: GitHub -> Voroa -> Cloudflare (Demo)
-1. GitHub: create private/public repo `qr-dineos-demo` under silvantechh-ai, upload this code. Never upload .env.
-2. MongoDB Atlas: free cluster, database user, Network Access allow 0.0.0.0/0 for demo, copy connection string.
-3. Voroa: New Web Service -> Connect GitHub repo -> Docker runtime -> Starter/always-on if client demo, free Nano sleeps after 15 min.
-4. Voroa: create Redis Key Value store, copy its URL.
-5. Voroa Environment Variables (paste there, never in chat/GitHub):
-   ENV=production, DEMO_MODE=true, SECRET_KEY=<long random>, MONGO_URI=<Atlas string>, MONGO_DB=qr_dineos_demo, REDIS_URL=<Voroa KV url>, N8N_WEBHOOK_SECRET=<long random>
-   Optional later: GOOGLE_*, RAZORPAY_*, RESEND_*, EVOLUTION_*, N8N_WEBHOOK_URL, OWNER_WHATSAPP, OWNER_EMAIL
-6. Deploy. Open Voroa URL, check /health.
-7. Seed demo data: Voroa shell/console if available: python -m app.seed_demo
-   If no shell, run seed from your laptop with same MONGO_URI/REDIS_URL in local .env.
-8. Cloudflare: add domain (only if client gives domain), DNS CNAME @/www to Voroa target shown in Voroa custom domain screen, SSL Full.
-   For portfolio demo without domain, Voroa URL is enough. Put that URL in GitHub README Live Demo.
-9. Test: home page -> admin login -> QR print -> open table QR link -> order COD -> kitchen login -> preparing/ready -> admin billing mark paid -> close table.
+# QR DineOS — Voroa + MongoDB Atlas + Redis + Cloudflare
+
+## Runtime architecture
+- Voroa Web Service: root Dockerfile; FastAPI serves the compiled React SPA and API.
+- MongoDB Atlas: persistent operational database.
+- Separate Redis provider: sessions, rate limits, menu cache and order counters.
+- Cloudflare: DNS and HTTPS in front of the Voroa custom domain.
+- Razorpay: test credentials only until signature, webhook and reconciliation tests pass.
+- n8n + Evolution GO: immediate order/status notifications and delayed feedback workflow.
+
+## Voroa environment variables
+Set values in Voroa's environment panel only. Never commit .env or paste provider secrets into chat.
+
+Required:
+- ENV=production
+- DEMO_MODE=false
+- SECRET_KEY=<long random secret>
+- MONGO_URI=<MongoDB Atlas URI>
+- MONGO_DB=qr_dineos_demo
+- REDIS_URL=<separate Redis provider URL>
+- PUBLIC_BASE_URL=https://<your-public-domain>
+- N8N_WEBHOOK_SECRET=<long random shared secret>
+
+Optional integrations:
+- N8N_ORDER_WEBHOOK_URL=<production URL for n8n/order-events-workflow.json>
+- N8N_WEBHOOK_URL=<production URL for n8n/feedback-workflow.json>
+- OWNER_WHATSAPP=<restaurant admin number>
+- KITCHEN_WHATSAPP=<kitchen notification number>
+- EVOLUTION_GO_URL=<Evolution GO base URL>
+- EVOLUTION_GO_API_KEY=<Evolution GO API key>
+- EVOLUTION_INSTANCE=<connected Evolution instance>
+- RAZORPAY_KEY_ID=<test key id>
+- RAZORPAY_KEY_SECRET=<test key secret>
+- RAZORPAY_WEBHOOK_SECRET=<test webhook secret>
+- RESEND_API_KEY=<Resend key>
+- EMAIL_FROM=<verified sender>
+- OWNER_EMAIL=<owner report recipient>
+
+## First deployment
+1. Connect this repository and intended branch to Voroa; use the root Dockerfile.
+2. Create the Atlas database user and restrict Network Access to Voroa egress where available.
+3. Set Voroa environment variables, deploy, and check /health.
+4. Run the one-time demo seed only against the dedicated demo database when initial demo data is required. Never seed a live restaurant database.
+5. Import and activate n8n/order-events-workflow.json and n8n/feedback-workflow.json. Configure the n8n environment values and matching Voroa webhook URLs.
+6. Configure Cloudflare DNS to the exact target provided by Voroa. Use Full (strict) TLS once the origin certificate is valid.
+7. Verify public health, Admin/Kitchen login, QR flow, notifications, tracking, billing, table close and feedback.
+
+## Security and production notes
+- Keep DEMO_MODE=false on any publicly accessible deployment. Demo TOTP bypass and demo credentials must not be exposed.
+- Demo seeding now runs only when the users collection is empty, preventing restarts from resetting existing passwords or TOTP secrets.
+- Razorpay stays in test mode until signatures, webhook idempotency, failed/cancelled payments and reconciliation are tested.
+- Table close rotates the QR token immediately. The previous customer tracking link remains available for a 24-hour completed receipt/feedback window, then expires.
+- CI validates backend compilation and frontend TypeScript/Vite build. It does not replace live integration or browser acceptance testing.
