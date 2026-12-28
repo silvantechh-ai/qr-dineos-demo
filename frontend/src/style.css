@@ -104,3 +104,7 @@
  .customer-page{padding-bottom:72px}
 }
 @media(max-width:520px){.alerts-popover{position:fixed;right:10px;top:68px;width:calc(100vw - 20px)}}
+
+.cart-heading-actions{display:flex;align-items:center;gap:8px}
+.cart-add-more{background:transparent;color:var(--lime);font-size:10px;font-weight:700;padding:8px}
+@media(min-width:761px){.cart-add-more{display:none}}
