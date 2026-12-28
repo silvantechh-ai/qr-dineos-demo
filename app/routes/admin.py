@@ -229,3 +229,30 @@ async def live_orders():
     async for o in db.orders.find({'order_status':{'$nin':['completed','cancelled']}}).sort('created_at',-1):
         x=clean(o); x.pop('track_token',None); x['created_at']=str(o['created_at']); out.append(x)
     return out
+
+
+# Admin notification inbox
+@router.get('/notifications')
+async def list_notifications(request:Request):
+    user=await require_role('admin')(request)
+    rows=[]
+    async for item in db.notifications.find().sort('created_at',-1).limit(60):
+        item['_id']=str(item['_id'])
+        item['is_read']=user['username'] in item.get('read_by',[])
+        item.pop('read_by',None)
+        item['created_at']=str(item.get('created_at',''))
+        rows.append(item)
+    return {'items':rows,'unread':sum(1 for item in rows if not item['is_read'])}
+
+@router.post('/notifications/{id}/read')
+async def mark_notification_read(request:Request,id:str):
+    user=await require_role('admin')(request)
+    result=await db.notifications.update_one({'_id':oid(id)},{'$addToSet':{'read_by':user['username']}})
+    if not result.matched_count: raise HTTPException(404,'Notification not found')
+    return {'ok':True}
+
+@router.post('/notifications/read-all')
+async def mark_all_notifications_read(request:Request):
+    user=await require_role('admin')(request)
+    await db.notifications.update_many({}, {'$addToSet':{'read_by':user['username']}})
+    return {'ok':True}
