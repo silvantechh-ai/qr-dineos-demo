@@ -34,7 +34,7 @@ This branch integrates the React client with the existing FastAPI service layer.
 - Cashier login routes to the billing workspace.
 - Kitchen order responses intentionally omit guest phone, bill totals and payment information.
 - Kitchen status transitions are server-validated: placed → preparing → ready → served.
-- Customer prices and totals are recalculated by the backend; the browser does not set authoritative prices.
+- Customer base prices and selected extra prices are recalculated from MongoDB; the browser does not set authoritative prices.
 - Online payments must pass Razorpay signature verification on the server.
 - A table cannot be closed while active orders have pending payment.
 
@@ -59,12 +59,13 @@ Then start the backend using the repository's documented environment configurati
 1. Open the landing page and verify the health endpoint.
 2. Sign in as Admin; refresh the browser and confirm the session persists.
 3. Create a category and menu item, upload an image, edit it, and toggle availability.
-4. Generate a table QR; scan it in a private/customer browser and confirm the correct table is bound.
+4. Create a menu item with priced extras; verify Admin can edit it and customer checkout recalculates selected extras from MongoDB. Generate a table QR; scan it in a private/customer browser and confirm the correct table is bound.
 5. Place a COD order; verify it appears in Admin live orders and Kitchen New.
 6. Move the order through Preparing, Ready and Served; verify customer tracking updates.
-7. Verify collected payment in Billing; confirm table closure is blocked before settlement and succeeds after settlement.
+7. Verify collected payment in Billing; confirm table closure is blocked before settlement and succeeds after settlement. Confirm the old QR stops working while the completed tracking page and feedback form remain available during the 24-hour window.
 8. Repeat checkout with Razorpay test credentials and confirm the server rejects invalid signatures.
 9. Test coupon validation, feedback submission, daily report, audit events and QR regeneration.
 10. Sign out from Admin and Kitchen; verify protected routes redirect to their respective login screens.
+11. Import and activate n8n/order-events-workflow.json for immediate Admin/Kitchen/customer notifications and n8n/feedback-workflow.json for delayed feedback. Verify both webhook secrets and recipient numbers.
 
 **Verification status:** source integration and route mapping have been updated on this branch. A fresh TypeScript/Vite build, Python compile, browser interaction pass, and live payment test still need to be run in the configured local/demo environment. Do not describe the application as production-tested until those checks pass.
