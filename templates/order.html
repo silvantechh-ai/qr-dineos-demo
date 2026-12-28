@@ -100,6 +100,7 @@ async function load(){
  let idx=Math.max(0,steps.findIndex(s=>s[0]==d.order_status));
  box.innerHTML=`<p><b>${d.order_no}</b> • Table ${d.table_no}</p><span class=pill>${d.order_status.toUpperCase()}</span>
  <div class=steps>${steps.map((s,i)=>`<div class="step ${i<=idx?'done':''}"><div class=dot>${s[1]}</div>${s[2]}</div>`).join('')}</div>
+ <div style="margin:12px 0;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:14px"><b>Order updates</b>${(d.status_history||[]).map(h=>`<div style="font-size:12px;color:#64748b;padding-top:7px">${h.status.toUpperCase()} · ${new Date(h.at).toLocaleString('en-IN')}</div>`).join('')}</div>
  ${d.items.map(i=>`<div class=line><span>${i.name} × ${i.qty}</span><b>₹${i.line_total}</b></div>`).join('')}
  <div class=line><b>Total</b><b>₹${d.grand_total}</b></div>
  <p class=muted>Payment: ${d.payment_method.toUpperCase()} • ${d.payment_status.toUpperCase()}</p>

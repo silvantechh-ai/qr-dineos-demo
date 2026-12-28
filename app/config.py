@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     EVOLUTION_GO_URL:str='http://localhost:8080'; EVOLUTION_GO_API_KEY:str=''; EVOLUTION_INSTANCE:str='restaurant'
     N8N_WEBHOOK_SECRET:str='change-me'
     DEMO_MODE:bool=False
-    N8N_WEBHOOK_URL:str=''; OWNER_WHATSAPP:str=''; OWNER_EMAIL:str=''
+    N8N_WEBHOOK_URL:str=''; N8N_ORDER_WEBHOOK_URL:str=''; PUBLIC_BASE_URL:str=''; OWNER_WHATSAPP:str=''; KITCHEN_WHATSAPP:str=''; OWNER_EMAIL:str=''
     RAZORPAY_KEY_ID:str=''; RAZORPAY_KEY_SECRET:str=''; RAZORPAY_WEBHOOK_SECRET:str=''
     class Config: env_file='.env'
 settings=Settings()

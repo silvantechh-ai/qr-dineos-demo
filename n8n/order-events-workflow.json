@@ -1,0 +1,126 @@
+{
+  "name": "QR DineOS Immediate Order Events",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "qr-dineos-order-event",
+        "responseMode": "responseNode"
+      },
+      "id": "qr-dineos-order-webhook",
+      "name": "Order Event Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "webhookId": "qr-dineos-order-event"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{$json.headers['x-webhook-secret']}}",
+              "rightValue": "={{$env.N8N_WEBHOOK_SECRET}}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "qr-dineos-check-secret",
+      "name": "Validate Webhook Secret",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.EVOLUTION_GO_URL}}/message/sendText/{{$env.EVOLUTION_INSTANCE}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{$env.EVOLUTION_GO_API_KEY}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{$json.body.mobile}}"
+            },
+            {
+              "name": "text",
+              "value": "={{$json.body.message}}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "qr-dineos-evolution-send",
+      "name": "Send WhatsApp via Evolution GO",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":true}"
+      },
+      "id": "qr-dineos-order-accepted",
+      "name": "Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":false,\"error\":\"unauthorized\"}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "qr-dineos-order-denied",
+      "name": "Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [680, 420]
+    }
+  ],
+  "connections": {
+    "Order Event Webhook": {
+      "main": [[{"node": "Validate Webhook Secret", "type": "main", "index": 0}]]
+    },
+    "Validate Webhook Secret": {
+      "main": [
+        [{"node": "Send WhatsApp via Evolution GO", "type": "main", "index": 0}],
+        [{"node": "Unauthorized", "type": "main", "index": 0}]
+      ]
+    },
+    "Send WhatsApp via Evolution GO": {
+      "main": [[{"node": "Accepted", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "notes": "Import and activate this workflow in n8n. Configure N8N_ORDER_WEBHOOK_URL to its production webhook URL, and configure N8N_WEBHOOK_SECRET, EVOLUTION_GO_URL, EVOLUTION_GO_API_KEY and EVOLUTION_INSTANCE in n8n. The application sends one webhook request per intended recipient. This workflow sends immediately; feedback-workflow.json remains the delayed feedback request flow."
+}
