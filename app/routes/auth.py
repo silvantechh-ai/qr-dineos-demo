@@ -98,6 +98,10 @@ async def change_password(request:Request,role:str=Form(...),current_password:st
 @router.post('/password/forgot')
 async def forgot_password(email:str=Form(...)):
     address=email.strip().lower()
+    if not settings.RESEND_API_KEY: raise HTTPException(503,'Password recovery email is not configured. Contact the restaurant administrator.')
+    throttle=await redis.incr('admin_pw_req:'+__import__('hashlib').sha256(address.encode()).hexdigest())
+    if throttle==1: await redis.expire('admin_pw_req:'+__import__('hashlib').sha256(address.encode()).hexdigest(),3600)
+    if throttle>3: raise HTTPException(429,'Too many recovery requests. Try again later.')
     user=await db.users.find_one({'email':address,'role':'admin','is_active':True})
     if user and settings.RESEND_API_KEY:
         code=f"{secrets.randbelow(1000000):06d}"
@@ -116,10 +120,16 @@ async def forgot_password(email:str=Form(...)):
 async def verify_password_otp(email:str=Form(...),otp:str=Form(...)):
     user=await db.users.find_one({'email':email.strip().lower(),'role':'admin','is_active':True})
     expected=await redis.get(f"admin_pw_otp:{user['username']}") if user else None
-    if not expected or not secrets.compare_digest(str(expected),otp.strip()):
-        raise HTTPException(400,'Invalid or expired verification code')
+    if not expected: raise HTTPException(400,'Invalid or expired verification code')
+    attempts=await redis.incr(f"admin_pw_otp_fail:{user['username']}")
+    if attempts==1: await redis.expire(f"admin_pw_otp_fail:{user['username']}",600)
+    if attempts>5:
+        await redis.delete(f"admin_pw_otp:{user['username']}")
+        raise HTTPException(429,'Too many incorrect codes. Request a new code.')
+    if not secrets.compare_digest(str(expected),otp.strip()): raise HTTPException(400,'Invalid or expired verification code')
     token=secrets.token_urlsafe(32)
     await redis.delete(f"admin_pw_otp:{user['username']}")
+    await redis.delete(f"admin_pw_otp_fail:{user['username']}")
     await redis.setex(f"admin_pw_reset:{token}",600,user['username'])
     return {'ok':True,'reset_token':token}
 
