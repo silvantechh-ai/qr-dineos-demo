@@ -7,6 +7,7 @@ import json,re,secrets
 from ..database import db,redis
 from ..config import settings
 from ..services.order_notifications import notify_order_event
+from ..services.realtime import publish_order_event
 router=APIRouter(tags=['customer'])
 class OrderItem(BaseModel):
     menu_item_id:str; qty:int=Field(ge=1,le=20); note:str=''; extras:list[str]=Field(default_factory=list)
@@ -94,6 +95,7 @@ async def place_order(request:Request,payload:OrderIn):
     'status_history':[{'status':'placed','at':datetime.now(timezone.utc)}],'created_at':datetime.now(timezone.utc)}
     track_url=f'/order/{order_no}?token={track_token}'
     await db.orders.insert_one(doc)
+    await publish_order_event('new_order', doc)
     await db.tables.update_one({'_id':t['_id']},{'$set':{'status':'occupied'}})
     await db.audit_logs.insert_one({'user':f"customer:{payload.mobile.strip()[-4:]}",'role':'customer','action':'order_placed','detail':f"{order_no} · Table {t['table_no']} · Rs.{total}",'at':datetime.now(timezone.utc)})
     await redis.delete('cache:menu')
