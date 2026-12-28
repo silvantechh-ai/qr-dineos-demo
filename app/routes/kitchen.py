@@ -26,7 +26,7 @@ router=APIRouter(prefix='/api/kitchen',tags=['kitchen'],dependencies=[Depends(re
 # Kitchen sees ONLY cooking data: no bill total, no customer mobile, no payment info
 def safe(o):
     return {'_id':str(o['_id']),'order_no':o['order_no'],'table_no':o['table_no'],
-    'items':[{'name':i['name'],'qty':i['qty'],'note':i.get('note',''),'is_veg':i['is_veg']} for i in o['items']],
+    'items':[{'name':i['name'],'qty':i['qty'],'extras':i.get('extras',[]),'note':i.get('note',''),'is_veg':i['is_veg']} for i in o['items']],
     'note':o.get('note',''),'order_status':o['order_status'],'created_at':o['created_at'].isoformat() if hasattr(o['created_at'],'isoformat') else str(o['created_at'])}
 @router.get('/profile')
 async def profile(request:Request):
@@ -63,7 +63,7 @@ async def update_status(request:Request,id:str,status:str=Form(...)):
 @router.get('/menu')
 async def kitchen_menu():
     return [{'_id':str(x['_id']),'name':x['name'],'is_available':x['is_available'],'is_veg':x.get('is_veg',True),
-    'image_url':x.get('image_url',''),'category_id':x.get('category_id','')} async for x in db.menu_items.find().sort('name',1)]
+    'image_url':x.get('image_url',''),'category_id':x.get('category_id',''),'extras':x.get('extras',[])} async for x in db.menu_items.find().sort('name',1)]
 @router.patch('/menu/{id}/availability')
 async def sold_out(request:Request,id:str,is_available:bool=Form(...)):
     try: oid=ObjectId(id)
