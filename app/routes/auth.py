@@ -17,6 +17,8 @@ async def finish_login(user,request):
     now=datetime.now(timezone.utc)
     await db.users.update_one({'_id':user['_id']},{'$set':{'last_login':now}})
     await db.audit_logs.insert_one({'user':user['username'],'action':'login','role':user['role'],'at':now})
+    from ..services.admin_notifications import notify_admin
+    await notify_admin('security.login', 'Staff sign-in', f"{user['username']} signed in to the {user['role']} workspace.", user['username'])
     redirect = '/admin' if user['role']=='admin' else '/admin/billing' if user['role']=='cashier' else '/kitchen'
     resp=JSONResponse({'ok':True,'role':user['role'],'redirect':redirect})
     resp.set_cookie(user['role']+'_session',token,max_age=idle,httponly=True,secure=settings.ENV=='production',samesite='lax',path='/')
